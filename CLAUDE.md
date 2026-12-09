@@ -129,7 +129,9 @@ Keep both in sync with any protocol change.
 ## The JavaScript port (`js/`)
 
 `js/` is a browser (Web Bluetooth) port of `protocol`, `telemetry`, `recipe` and the
-client's state machine. **Python is the reference.** After any change to frames,
+client's state machine, one JS file per Python module. Only `js/src/web-bluetooth.js`
+touches the browser's Bluetooth API; the protocol files never do (`js/test/layers.test.js`
+enforces this). **Python is the reference.** After any change to frames,
 notification decoding or validation, run `python scripts/gen-js-vectors.py`, then port
 the change to `js/src` until `cd js && node --test` passes.
 `tests/test_js_vectors.py` fails on stale vectors and runs the JS suite when Node is

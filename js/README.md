@@ -23,11 +23,12 @@ behind a confirmation in your UI (water, cup and coffee in place, a person prese
 ## Usage
 
 ```js
-import { XBloomClient } from './js/src/index.js';
+import { XBloomClient, WebBluetoothTransport } from './js/src/index.js';
 
 button.onclick = async () => {
   // Must run in a click handler: the browser shows its device picker.
-  const client = await XBloomClient.request({ log: console.log });
+  const transport = await WebBluetoothTransport.request();
+  const client = new XBloomClient(transport, { log: console.log });
   client.onEvent((ev) => console.log(ev.stateName, ev.waterG ?? ''));
 
   await client.loadRecipe({
@@ -52,12 +53,23 @@ error text as the Python package.
 
 ## Layers
 
-| Module | What it is |
-|---|---|
-| `src/protocol.js` | Pure frame builders + CRC. No Bluetooth. |
-| `src/telemetry.js` | Decodes `ffe2` notifications: state, live water/coffee grams. |
-| `src/recipe.js` | Recipe model + validation. |
-| `src/client.js` | `WebBluetoothTransport` (the only code that touches `navigator.bluetooth`) and `XBloomClient` (load, start, cancel, dial presets, telemetry). The client runs on any transport with `write()`/`subscribe()`, so it can be tested without a machine. |
+Three layers, kept apart (`test/layers.test.js` enforces it):
+
+```
+UI (yours)                 imports both below
+├─ protocol logic          protocol · telemetry · recipe · client    no browser APIs
+└─ browser BLE connection  web-bluetooth                             no protocol logic
+```
+
+Protocol logic maps one-to-one onto the Python package:
+
+| JS | Python | What it is |
+|---|---|---|
+| `src/protocol.js` | `protocol.py` | Frame builders, CRC, GATT ids. Pure. |
+| `src/telemetry.js` | `telemetry.py` | Decodes `ffe2` notifications: state, live water/coffee grams. |
+| `src/recipe.js` | `recipe.py` | Recipe model + validation (no YAML loading). |
+| `src/client.js` | `client.py` | `XBloomClient`: load, start, cancel, dial presets, telemetry. Drives any transport with `write()` / `subscribe()`. |
+| `src/web-bluetooth.js` | (bleak) | `WebBluetoothTransport`: the only code that touches `navigator.bluetooth`. |
 
 The protocol itself is documented in the [main README](../README.md#reverse-engineered-protocol).
 

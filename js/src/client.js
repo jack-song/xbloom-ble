@@ -1,13 +1,11 @@
-// High-level xBloom client over Web Bluetooth — a JavaScript port of
-// `xbloom_ble/client.py` (XBloomClient).
+// The xBloom client state machine — a JavaScript port of `xbloom_ble/client.py`
+// (XBloomClient): load, start, cancel, dial presets, telemetry.
 //
-// Two layers:
-//   * WebBluetoothTransport — the only code that touches `navigator.bluetooth`:
-//     pick the machine, write frames to ffe1, receive ffe2 notifications.
-//   * XBloomClient — the machine's state machine (load, start, cancel, presets,
-//     telemetry), written against a tiny transport interface so it runs on any
-//     transport (tests use a fake machine):
-//       { connected: boolean, write(Uint8Array): Promise, subscribe(cb): Promise }
+// No Bluetooth API in here. It drives any transport with this shape, so the same
+// logic runs over Web Bluetooth (web-bluetooth.js), another BLE stack, or a fake
+// machine in tests:
+//   { connected: boolean, write(Uint8Array): Promise, subscribe(cb): Promise,
+//     disconnect?(): Promise }
 //
 // ⚠️ SAFETY: `loadRecipe()` only ARMS the machine; it never sends 0x42/0x46/0x47.
 // Starting a brew is always a separate, explicit `start()` / `brew()` call, and a UI
@@ -28,11 +26,6 @@ import {
 } from './protocol.js';
 import { Recipe } from './recipe.js';
 import { parseNotification } from './telemetry.js';
-
-export const SERVICE_UUID = '0000e0ff-3c17-d293-8e48-14fe2e4da212';
-export const CHAR_COMMAND = '0000ffe1-0000-1000-8000-00805f9b34fb'; // write (without response)
-export const CHAR_STATUS = '0000ffe2-0000-1000-8000-00805f9b34fb'; // notify
-export const NAME_PREFIX = 'XBLOOM';
 
 export const STATE_IDLE = 0x01;
 export const STATE_ARMED = 0x1f;
@@ -63,72 +56,6 @@ export class XBloomError extends Error {
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex2 = (n) => `0x${n.toString(16).padStart(2, '0')}`;
 
-/** Web Bluetooth link to one machine. Call `request()` from a user gesture (a click). */
-export class WebBluetoothTransport {
-  /**
-   * Show the browser's device picker (XBLOOM… devices only) and connect.
-   * @param {{bluetooth?: Bluetooth}} [opts]
-   */
-  static async request({ bluetooth = globalThis.navigator?.bluetooth } = {}) {
-    if (!bluetooth) {
-      throw new XBloomError('Web Bluetooth is unavailable (use Chrome or Edge, over HTTPS)');
-    }
-    const device = await bluetooth.requestDevice({
-      filters: [{ namePrefix: NAME_PREFIX }],
-      optionalServices: [SERVICE_UUID],
-    });
-    const t = new WebBluetoothTransport(device);
-    await t.connect();
-    return t;
-  }
-
-  constructor(device) {
-    this.device = device;
-    this._cmd = null;
-    this._status = null;
-    this._onData = null;
-    this._listener = (e) => {
-      const v = e.target.value;
-      this._onData?.(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-    };
-  }
-
-  get name() {
-    return this.device.name;
-  }
-
-  get connected() {
-    return Boolean(this.device.gatt?.connected);
-  }
-
-  async connect() {
-    const gatt = await this.device.gatt.connect();
-    const svc = await gatt.getPrimaryService(SERVICE_UUID);
-    this._cmd = await svc.getCharacteristic(CHAR_COMMAND);
-    this._status = await svc.getCharacteristic(CHAR_STATUS);
-  }
-
-  /** ffe1 accepts only write-without-response; ACKs arrive on ffe2. */
-  async write(frame) {
-    await this._cmd.writeValueWithoutResponse(frame);
-  }
-
-  async subscribe(onData) {
-    this._onData = onData;
-    this._status.addEventListener('characteristicvaluechanged', this._listener);
-    await this._status.startNotifications();
-  }
-
-  /** Called with no arguments when the link drops. */
-  onDisconnect(cb) {
-    this.device.addEventListener('gattserverdisconnected', () => cb());
-  }
-
-  async disconnect() {
-    if (this.connected) this.device.gatt.disconnect();
-  }
-}
-
 export class XBloomClient {
   /**
    * @param {{connected: boolean, write: Function, subscribe: Function}} transport
@@ -149,11 +76,6 @@ export class XBloomClient {
     this._listeners = new Set();
     this._waterLo = null;
     this._waterHi = null;
-  }
-
-  /** Pick a machine in the browser and return a client for it (needs a user gesture). */
-  static async request(opts = {}) {
-    return new XBloomClient(await WebBluetoothTransport.request(opts), opts);
   }
 
   get connected() {

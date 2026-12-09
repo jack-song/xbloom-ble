@@ -11,6 +11,14 @@
 // opcodes live only in `buildCommit` / `buildStart` / `buildCancel`, which a caller
 // must invoke explicitly. Loading a recipe can never brew by accident.
 
+/** GATT: the vendor service and its characteristics (any BLE stack needs these). */
+export const SERVICE_UUID = '0000e0ff-3c17-d293-8e48-14fe2e4da212';
+export const CHAR_COMMAND = '0000ffe1-0000-1000-8000-00805f9b34fb'; // ffe1: write without response
+export const CHAR_STATUS = '0000ffe2-0000-1000-8000-00805f9b34fb'; // ffe2: notify
+export const CHAR_AUX = '0000ffe3-0000-1000-8000-00805f9b34fb'; // ffe3: aux
+/** Advertised names start with this. */
+export const NAME_PREFIX = 'XBLOOM';
+
 /** Sequence byte for the load phase, and for the brew (start/cancel) phase. */
 export const LOAD_SEQ = 0x1f;
 export const BREW_SEQ = 0x9e;

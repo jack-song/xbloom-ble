@@ -5,3 +5,4 @@ export * from './protocol.js';
 export * from './telemetry.js';
 export * from './recipe.js';
 export * from './client.js';
+export * from './web-bluetooth.js';
