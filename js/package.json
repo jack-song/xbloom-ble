@@ -1,0 +1,14 @@
+{
+  "name": "xbloom-ble",
+  "version": "0.1.0",
+  "description": "Unofficial Web Bluetooth control for the xBloom Studio coffee machine: build, load and (explicitly) start recipes from the browser. A port of the xbloom-ble Python package.",
+  "type": "module",
+  "exports": "./src/index.js",
+  "files": ["src"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": ["xbloom", "coffee", "bluetooth", "web-bluetooth", "ble", "pour-over"],
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

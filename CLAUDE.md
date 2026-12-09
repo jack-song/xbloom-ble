@@ -54,7 +54,10 @@ Concretely — the properties every change must preserve:
   (the four frames are exactly `a4, a6, a8, 41`); plus, for the generator,
   `tests/test_brewgen.py::test_brew_argv_is_load_only_by_default`,
   `::test_run_brew_refuses_unattended_start` and
-  `tests/test_webui.py::test_load_never_passes_start` / the `test_start_requires_*` set.
+  `tests/test_webui.py::test_load_never_passes_start` / the `test_start_requires_*` set;
+  plus, for the JavaScript port, `js/test/protocol.test.js` (load frames never carry
+  `0x42`/`0x46`/`0x47`, opcode order) and `js/test/client.test.js` (`loadRecipe` writes
+  no brew opcode; `start()` only nudges `0x46` into a stalled awaiting-confirm).
   **Keep them; never weaken or delete them.** If you touch the protocol layer or the
   generator they must still pass.
 - **Loading leaves the machine armed at `0x1f`.** A human can still approve on the
@@ -122,3 +125,12 @@ pytest -q
   validate), so the work is reproducible.
 
 Keep both in sync with any protocol change.
+
+## The JavaScript port (`js/`)
+
+`js/` is a browser (Web Bluetooth) port of `protocol`, `telemetry`, `recipe` and the
+client's state machine. **Python is the reference.** After any change to frames,
+notification decoding or validation, run `python scripts/gen-js-vectors.py`, then port
+the change to `js/src` until `cd js && node --test` passes.
+`tests/test_js_vectors.py` fails on stale vectors and runs the JS suite when Node is
+installed, so the two can't drift silently.

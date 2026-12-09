@@ -819,6 +819,14 @@ path, unchanged = brewgen.write_cached(params)
 argv, rc = brewgen.run_brew(path)
 ```
 
+### JavaScript / Web Bluetooth
+
+[`js/`](js/README.md) is a dependency-free JavaScript port of the protocol, recipe
+validation and client for the **browser** (Chrome/Edge over Web Bluetooth), so a
+static website can drive the machine with no server. It is pinned to this package byte
+for byte by generated test vectors (`scripts/gen-js-vectors.py`), and the same rule
+holds: `loadRecipe()` only arms, and starting is a separate, explicit `start()`.
+
 The cloud client (`pip install "xbloom-ble[cloud]"`) pushes to the app account;
 `sync_recipe` is idempotent and only ever manages `AUTO …` recipes:
 
