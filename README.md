@@ -262,7 +262,8 @@ Run it against the simulator (no machine) with `--demo` to explore it safely.
 
 `xbloom web` serves a one-page **recipe generator** on `127.0.0.1:8765` and opens it:
 you set a handful of parameters, it derives the whole brew, validates it live and hands
-the result to `xbloom brew`.
+the result to `xbloom brew`. (The same page runs with no server at all as
+[webloom](webloom/README.md), over Web Bluetooth.)
 
 ```bash
 xbloom web                       # → http://127.0.0.1:8765
@@ -826,6 +827,11 @@ validation and client for the **browser** (Chrome/Edge over Web Bluetooth), so a
 static website can drive the machine with no server. It is pinned to this package byte
 for byte by generated test vectors (`scripts/gen-js-vectors.py`), and the same rule
 holds: `loadRecipe()` only arms, and starting is a separate, explicit `start()`.
+
+[`webloom/`](webloom/README.md) is `xbloom web` rebuilt on it as a static site: the same
+page and recipe generator, with recipes in the browser (IndexedDB) and the machine
+reached over Web Bluetooth. Its generator is pinned to `brewgen` the same way
+(`scripts/gen-webloom-vectors.py`).
 
 The cloud client (`pip install "xbloom-ble[cloud]"`) pushes to the app account;
 `sync_recipe` is idempotent and only ever manages `AUTO …` recipes:

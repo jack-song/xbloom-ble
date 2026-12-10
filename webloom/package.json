@@ -1,0 +1,17 @@
+{
+  "name": "webloom",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Static Web Bluetooth app for the xBloom Studio: recipe generator, saved recipes, load and (explicitly) brew.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "build": "./build.sh",
+    "deploy": "./build.sh deploy"
+  },
+  "dependencies": {
+    "xbloom-ble": "file:../js"
+  },
+  "engines": { "node": ">=18" }
+}

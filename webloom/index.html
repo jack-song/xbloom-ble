@@ -1,0 +1,1565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webloom</title>
+<style>
+  :root {
+    --bg: #f6f5f3; --panel: #ffffff; --sunk: #f0efec;
+    --ink: #1c1917; --dim: #78716c; --line: #e7e5e4;
+    --accent: #b45309; --accent-soft: #fef3c7;
+    --danger: #b91c1c; --danger-soft: #fee2e2;
+    --ok: #15803d; --ok-soft: #dcfce7;
+    /* One hue per headline parameter, so a glance at colour alone locates it. */
+    --dose: #b45309;   --dose-soft: #fef3c7;
+    --ratio: #6d28d9;  --ratio-soft: #ede9fe;
+    --temp: #be123c;   --temp-soft: #ffe4e6;
+    --bloom: #0e7490;  --bloom-soft: #cffafe;
+    --r: 4px;          /* the one corner radius; nothing else rounds */
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141317; --panel: #1d1c21; --sunk: #26252b;
+      --ink: #f4f3f1; --dim: #a8a29e; --line: #35333a;
+      --accent: #fbbf24; --accent-soft: #3b2f10;
+      --danger: #fca5a5; --danger-soft: #45191a;
+      --ok: #6ee7a8; --ok-soft: #12321f;
+      --dose: #fbbf24;  --dose-soft: #3b2f10;
+      --ratio: #c4b5fd; --ratio-soft: #2a2141;
+      --temp: #fda4af;  --temp-soft: #43151f;
+      --bloom: #67e8f9; --bloom-soft: #0d3b45;
+    }
+  }
+  /* A recipe with a colour paints its list card and the brew panel with it. Whether the
+     text on it is light or dark follows from the colour, and every token is redefined for
+     that tone so the hues, tints and buttons stay legible on whatever it is. */
+  .tone-dark, .tone-light { color: var(--ink); }
+  .tone-dark {
+    --ink: #f7f6f4; --dim: rgba(255,255,255,.7); --sunk: rgba(0,0,0,.2);
+    --wash: rgba(255,255,255,.14); --stripe: rgba(0,0,0,.14);
+    --dose: #fbbf24; --dose-soft: rgba(251,191,36,.22);
+    --ratio: #c4b5fd; --ratio-soft: rgba(196,181,253,.22);
+    --temp: #fda4af; --temp-soft: rgba(253,164,175,.22);
+    --bloom: #67e8f9; --bloom-soft: rgba(103,232,249,.2);
+    --accent: #fbbf24; --accent-soft: rgba(251,191,36,.2);
+    --danger: #fecaca; --danger-soft: rgba(0,0,0,.3);
+    --ok: #86efac; --ok-soft: rgba(134,239,172,.2);
+  }
+  /* A primary button is the text colour as a fill; its label must be the opposite tone,
+     which on a coloured surface is not the page background. */
+  .tone-dark button.primary { color: #0a0807; }
+  .tone-light button.primary { color: #f7f6f4; }
+  .tone-light {
+    --ink: #0a0807; --dim: rgba(0,0,0,.8); --sunk: rgba(0,0,0,.07);
+    --wash: rgba(0,0,0,.09); --stripe: rgba(0,0,0,.04);
+    --dose: #6b2d0b; --dose-soft: rgba(180,83,9,.2);
+    --ratio: #3b1580; --ratio-soft: rgba(109,40,217,.16);
+    --temp: #7a0f2e; --temp-soft: rgba(190,18,60,.16);
+    --bloom: #0b5568; --bloom-soft: rgba(14,116,144,.18);
+    --accent: #6b2d0b; --accent-soft: rgba(180,83,9,.16);
+    --danger: #7f1515; --danger-soft: rgba(185,28,28,.16);
+    --ok: #0f4a26; --ok-soft: rgba(21,128,61,.17);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1680px; margin: 0 auto; padding: 22px 16px 64px; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  .topbar { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; flex-wrap: wrap; }
+  .topbar h1 { margin-right: auto; }
+  .topbar .store, .topbar .warn { font-size: 12px; color: var(--muted, #8a909b); }
+  .topbar .warn { color: #e0a458; }
+  .topbar button.link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px;
+      color: var(--muted, #8a909b); cursor: pointer; }
+  .topbar button.link:hover { color: inherit; }
+  .muted { color: var(--dim); }
+  .eyebrow {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim);
+    font-weight: 600; margin-bottom: 10px;
+  }
+
+  /* Three columns: what you have saved on the left, the brew you are setting up in the
+     middle, and what the machine is doing on the right. Surfaces are told apart by
+     background alone — no outlines — and nothing is rounded but the controls. Narrower,
+     the machine column drops under the brew; narrower still, everything stacks with the
+     brew first and the saved list last. */
+  .layout { display: grid; gap: 16px; align-items: start;
+            grid-template-columns: 360px minmax(0, 1fr) 380px;
+            grid-template-areas: "list brew run"; }
+  @media (max-width: 1360px) {
+    .layout { grid-template-columns: 360px minmax(0, 1fr);
+              grid-template-areas: "list brew" "list run"; }
+  }
+  @media (max-width: 940px) {
+    .layout { grid-template-columns: 1fr; grid-template-areas: "brew" "run" "list"; }
+  }
+  aside { grid-area: list; padding: 8px 12px 8px 12px; }
+  #brewpane { grid-area: brew; }
+  #run-panel { grid-area: run; }
+  .panel { background: var(--panel); padding: 18px; border-radius: var(--r); }
+  /* "Pass through": surfaces that hold text or input carry no fill of their own, so the
+     panel's colour shows straight through and contrast stays at its highest. Hover and
+     focus are a translucent wash over whatever is behind, never a different shade. */
+  :root { --mark: #1c1917; --wash: rgba(127, 127, 127, 0.14); --stripe: rgba(0, 0, 0, 0.025); }
+  @media (prefers-color-scheme: dark) { :root { --stripe: rgba(0, 0, 0, 0.1); --mark: #f4f3f1; } }
+
+  /* --- the staged brew ------------------------------------------------------
+     Exactly one brew is staged: a saved file, which every edit writes back to, or
+     "new", which is saved nowhere. This bar says which. */
+  /* A fixed-height block — a two-line title and a status row — whichever recipe is
+     staged, so everything under it (the summary, the actions, BREW) is in the same place
+     whether it is the custom recipe, which fills only the title, or a saved one. */
+  #staged { display: flex; align-items: center; align-content: flex-start; flex-wrap: wrap;
+            gap: 8px 12px; height: 112px; margin-bottom: 14px; font-size: 14px; }
+  #staged-title[hidden], #staged-name[hidden] { display: none; }
+  #staged-title { text-align: center; }  /* the custom brew's fixed title is centred */
+  #staged-title, #staged-name { flex: 0 0 100%; height: 60px; font: 700 24px/30px var(--sans);
+                                letter-spacing: -0.01em; }
+  /* The status takes what room the buttons leave and is cut off rather than wrapped, so
+     status and buttons always share one line. */
+  #staged .note { color: var(--dim); font-size: 13px; flex: 1 1 0; min-width: 7ch;
+                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #staged .btns { display: flex; gap: 6px; align-items: center; flex: none; }
+  #staged-name {
+    color: inherit; background: transparent; min-width: 0; width: 100%;
+    resize: none; overflow: hidden; display: block;
+    border: 0; border-radius: var(--r); padding: 2px 7px; margin: 0 0 0 -7px;
+  }
+  #staged-name:hover, #staged-name:focus { outline: none; background: var(--wash); }
+  #staged button { background: var(--wash); }
+  #staged button.primary { background: var(--ink); color: var(--bg); }
+  #staged button.danger { color: var(--danger); }
+
+  /* --- parameters: the main event ------------------------------------------ */
+  /* The panel is two panes: the fields as a label | value table, and what they add up to
+     (the summary and the Brew button) beside it. */
+  /* Only the right half takes the recipe's colour, and it runs to the card's edges. */
+  .brewpane { display: grid; grid-template-columns: 330px minmax(0, 1fr);
+              padding: 0; overflow: hidden; }
+  .fields { padding: 18px; }
+  /* a read-only recipe: its fields are shown for orientation but cannot be edited */
+  .fields.locked { opacity: 0.3; pointer-events: none; }
+  .side { padding: 18px 20px; }
+  @media (max-width: 760px) { .brewpane { grid-template-columns: 1fr; } }
+
+  /* No padding on the row itself: the label and the input carry it instead, so between
+     them they cover every pixel of the stripe. There is no dead space to miss. */
+  .p { position: relative; display: grid; grid-template-columns: 8.5em minmax(0, 1fr);
+       align-items: stretch; padding: 0; border-radius: var(--r); transition: background .12s; }
+  /* Alternate rows are slightly darker, edge to edge, so the eye can follow a row from
+     its label across to its value. */
+  .fields .p:nth-child(odd) { background: var(--stripe); }
+  .fields .p:hover, .fields .p:focus-within { background: var(--wash); }
+  .p .label {
+    font-size: 15px; font-weight: 600; color: var(--dim); cursor: pointer;
+    display: flex; align-items: center; padding: 11px 10px 12px 12px;
+  }
+  /* The input fills the whole value cell, edge to edge and top to bottom, and the label is
+     a real <label> for it, so a click anywhere on the row lands in the input. The unit is drawn over the input, at the end of what it holds, and lets
+     every click fall through to the input underneath. */
+  /* Every value at one size, a step up from its label. */
+  .p .val { position: relative; min-width: 0; display: flex; font: 700 18px/1.2 var(--mono);
+            font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .p .unit-at { position: absolute; top: 11px; pointer-events: none; white-space: nowrap;
+                color: transparent; }          /* a strut at the input's font, for the baseline */
+  .p .unit { font: 600 14px var(--sans); letter-spacing: 0; margin-left: 7px;
+             color: var(--dim); opacity: 0.85; }
+  .p input, .p select {
+    flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
+    padding: 11px 38px 12px 0; font: inherit; letter-spacing: inherit; -moz-appearance: textfield;
+  }
+  .p input::-webkit-outer-spin-button, .p input::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+  }
+  .p input:focus, .p select:focus { outline: none; }
+  .p select { margin-left: -4px; padding-left: 0; }
+  /* A changed card grows only a way back. Whether a parameter is on its default is
+     said by colour alone. */
+  .p .revert {
+    position: absolute; top: 50%; right: 6px; transform: translateY(-50%); border: 0;
+    background: none;
+    color: var(--hue); cursor: pointer; font: 600 13px/1 var(--sans);
+    padding: 3px 5px; border-radius: var(--r);
+  }
+  .p .revert:hover { background: var(--wash); }
+
+  /* Sections: grind, main, bloom, pours — each on a faint wash of its own colour, with
+     room between them. No headings; the colour and the gap say it. Every label in a
+     section wears the section's hue. */
+  .sec { background: color-mix(in srgb, var(--hue) 6%, var(--bg)); border-radius: var(--r);
+         padding: 0; overflow: hidden;
+         /* a thin, faint edge in the section's hue: an outline drawn inside, so it adds no
+            space and the rows still meet the edge exactly */
+         outline: 1px solid color-mix(in srgb, var(--hue) 22%, transparent);
+         outline-offset: -1px; }
+  .sec + .sec { margin-top: 32px; }
+  .sec .p .label { color: var(--hue); }
+  /* Values wear their section's hue too; a switched-off grinder goes grey. */
+  .sec .p input, .sec .p select { color: var(--hue); }
+  .sec .p.toggle.off .label { color: var(--dim); }
+
+  /* Grinder on/off: a switch filling the value cell. Off hides grind size and RPM. */
+  .p.toggle { cursor: pointer; }
+  .p.toggle .val { align-items: center; padding: 0 12px 0 0; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer;
+                  padding: 0; }
+  .switch .track { position: absolute; inset: 0; border-radius: 11px; background: var(--wash);
+                   transition: background .15s; pointer-events: none; }
+  .switch .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px;
+                          height: 16px; border-radius: 50%; background: var(--dim);
+                          transition: left .15s, background .15s; }
+  .switch input:checked + .track { background: var(--hue); }
+  .switch input:checked + .track::after { left: 21px; background: var(--panel); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .switch-state { font: 600 15px var(--sans); color: var(--dim); margin-left: 10px;
+                  letter-spacing: 0; }
+
+  /* Pour patterns: one icon dropdown per pour, bloom first, in a row. */
+  /* Sized so the most there can be (bloom + 5 pours, or bloom + 4 and the +) fit one row
+     in the 330px column, clear of the revert button on the right. */
+  .pats { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 32px 8px 6px; }
+  .pat { position: relative; display: flex; flex-direction: column; align-items: center;
+         gap: 2px; }
+  .pat .cap { font: 600 13px/20px var(--sans); color: var(--hue); letter-spacing: .04em;
+              height: 20px; align-self: stretch; text-align: center; }
+  /* A pour's number is its remove button: the whole slot under the icon. It turns into a
+     × only while the pointer is on it, so whatever changes is what you can click. */
+  .pat .cap.drop { background: none; border: 0; padding: 0; cursor: pointer;
+                   border-radius: var(--r); display: block; width: 100%; }
+  .pat .cap.drop .x { display: none; font-size: 17px; font-weight: 500; }
+  .pat .cap.drop:hover .n, .pat .cap.drop:focus-visible .n { display: none; }
+  .pat .cap.drop:hover .x, .pat .cap.drop:focus-visible .x { display: inline; }
+  .pat .cap.drop:hover { background: var(--hue); color: var(--panel); filter: none; }
+  /* Add a pour: a faded plus, brightening on hover. */
+  .pat > button.ico.add { color: var(--dim); opacity: .22; }
+  .pat > button.ico.add:hover { color: var(--hue); opacity: 1; background: transparent; }
+  .pat > button.ico { padding: 5px; background: transparent; color: var(--ink); line-height: 0; }
+  .pat > button.ico:hover { background: var(--wash); filter: none; }
+  .pat svg { width: 26px; height: 26px; display: block; }
+  /* Fixed, and placed under its button by script: the brew panel clips its overflow. */
+  .pat-menu { position: fixed; z-index: 5; background: var(--panel); color: var(--ink);
+              border-radius: var(--r); box-shadow: 0 6px 24px rgba(0,0,0,.22);
+              padding: 4px; display: flex; flex-direction: column; min-width: 120px;
+              text-shadow: none; }
+  .pat-menu button { display: flex; align-items: center; gap: 10px; background: transparent;
+                     padding: 7px 10px; text-align: left; color: var(--ink); }
+  .pat-menu button:hover, .pat-menu button.sel { background: var(--wash); filter: none; }
+  .pat-menu svg { width: 20px; height: 20px; }
+
+  /* changed: the card takes the parameter's own colour */
+  .fields .p.on, .fields .p.on:hover, .fields .p.on:focus-within {
+    background: var(--tint); color: var(--hue); }
+  .p.on .label, .p.on input, .p.on select { color: var(--hue); }
+
+  /* --- the summary: what the parameters add up to, and the pours they make ---- */
+  .side { display: flex; flex-direction: column; min-height: 100%; }
+  .summary { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 7px 12px;
+             font-size: 13.5px; line-height: 1.45; align-content: start; }
+  .summary dt { color: var(--dim); }
+  .summary dd { margin: 0; font-family: var(--mono); font-size: 13px; }
+  .summary dd.name { font: 650 14px/1.4 var(--sans); }
+  .summary dd em { font-style: normal; color: var(--bloom); }
+  .summary dd.none { color: var(--dim); }
+  /* Always the bottom-right corner of the panel, so it never moves. */
+  /* Reset and Save New Recipe sit just above BREW, in the same voice at a smaller size, and
+     the pair is pinned to the bottom of the panel together. */
+  /* Notes on the staged recipe: free text, saved as you type. Only a saved recipe has
+     somewhere to keep them, so the custom brew shows none. */
+  #notes-box[hidden] { display: none; }
+  #notes-box { margin: 14px 0; display: flex; flex-direction: column; gap: 4px; }
+  #notes-box .head { display: flex; justify-content: space-between; font-size: 13px;
+                     color: var(--dim); }
+  #notes { font: 14px/1.45 var(--sans); color: inherit; background: var(--wash);
+           border: 0; border-radius: var(--r); padding: 8px 10px; resize: vertical;
+           min-height: 5.5em; width: 100%; box-sizing: border-box; }
+  #notes:focus { outline: 1px solid currentColor; }
+  #notes::placeholder { color: var(--dim); }
+  .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .custom-actions { display: flex; flex-direction: column; gap: 10px; }
+  .custom-actions[hidden] { display: none; }
+  #custom-match[hidden] { display: none; }
+  /* Shown when the custom brew's parameters are exactly those of a saved recipe. It holds
+     a recipe's own name, so it keeps that name's capitalisation. */
+  .custom-actions #custom-match { overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 700;
+      color: var(--ok); }
+  .custom-actions button, .edit-actions button {
+      width: 100%; padding: 15px 12px; font-size: 14px; font-weight: 800;
+      letter-spacing: 0.1em; text-transform: uppercase; }
+  /* A saved recipe with edits that are not on disk yet: the way back, and the way to keep
+     them, side by side just above BREW. */
+  .edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .edit-actions[hidden] { display: none; }
+  /* what Save would write: each edited parameter, saved value → value on screen */
+  .edit-diff { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;
+               gap: 3px; font-size: 13px; line-height: 1.4; }
+  .edit-diff[hidden] { display: none; }
+  .edit-diff .k { color: var(--dim); }
+  .edit-diff .was { font-family: var(--mono); color: var(--dim); text-decoration: line-through; }
+  .edit-diff .now { font-family: var(--mono); color: var(--ink); font-weight: 600; }
+  .brewbtn { align-self: stretch; padding: 22px 28px;
+             font-size: 20px; font-weight: 800; letter-spacing: 0.12em; }
+  .brewbtn[hidden] { display: none; }
+  /* While a run is live, BREW gives way to what the machine is doing, in the same box.
+     The dots hang off the end of the text, outside its box, so the words stay centred
+     and still while the dots come and go. */
+  .brewstatus { padding: 22px 28px;
+                font: 800 20px/1 var(--sans); letter-spacing: 0.12em; text-align: center;
+                text-transform: uppercase; color: var(--accent); }
+  .brewstatus[hidden] { display: none; }
+  .brewstatus .txt { position: relative; display: inline-block; }
+  .brewstatus .dots { position: absolute; left: 100%; bottom: 0; letter-spacing: 0.05em; }
+  .brewstatus .dots i { font-style: normal; animation: dot 1.4s infinite; opacity: 0; }
+  .brewstatus .dots i:nth-child(2) { animation-delay: .2s; }
+  .brewstatus .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes dot { 0%, 15% { opacity: 0; } 30%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .brewstatus .dots i { animation: none; opacity: 1; }
+  }
+  .banner { margin-top: 14px; padding: 9px 12px; border-radius: var(--r); font-size: 13px; }
+  .banner.bad { background: var(--danger-soft); color: var(--danger); }
+  .banner.warn { background: var(--accent-soft); color: var(--accent); }
+  .banner b { font-weight: 650; }
+
+  /* --- buttons: filled, no outlines ----------------------------------------- */
+  button {
+    font: 600 14px/1 var(--sans); padding: 11px 16px; border-radius: var(--r);
+    border: 0; background: var(--sunk); color: var(--ink); cursor: pointer;
+  }
+  button:hover:not(:disabled) { filter: brightness(0.96); }
+  @media (prefers-color-scheme: dark) { button:hover:not(:disabled) { filter: brightness(1.18); } }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button.primary { background: var(--ink); color: var(--bg); }
+  button.danger { background: var(--danger-soft); color: var(--danger); }
+  button.small { padding: 6px 10px; font-size: 12.5px; }
+  button.ghost { background: transparent; color: var(--dim); }
+  button.ghost:hover:not(:disabled) { background: var(--sunk); color: var(--ink); }
+
+  /* --- saved brews (the right-hand column) ---------------------------------- */
+  /* A collection: the column is bare, each brew is a card, and the whole card is the
+     control — it does one thing, stage that brew. "Custom Brew" is the first item. */
+  .brew-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline;
+              padding: 12px 14px; border-radius: var(--r); background: var(--panel); position: relative;
+              cursor: pointer; user-select: none; }
+  .brew-row + .brew-row { margin-top: 14px; }
+  .brew-row:hover { background: var(--sunk); filter: brightness(1.1); }
+  .brew-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  /* The staged card is held in one border that stands clear of it. The border is built
+     from two filled shapes behind the card — the mark colour, then the page background
+     cut into it — so the gap is an even 4px on every side and the inner corners are
+     rounded to match (4px card + 4px gap = an 8px inner radius; +3px of border = 11px
+     outside). Only hovering moves a card: it slides 3px to the right, border and all.
+     The mark colour is the page's text colour: never a recipe or a state colour, so it is
+     never lost against any card. An unsaved brew identical to a saved one rings that card
+     with a dashed line instead.
+     The slide uses `left`, not `transform`: a transform (like a filter or an opacity)
+     makes the card its own stacking context, and the two shapes behind it would then paint
+     over the card's own background instead of under it. */
+  .brew-row { left: 0; transition: left .24s cubic-bezier(.2, .8, .2, 1); }
+  .brew-row:hover { left: 3px; }
+  .brew-row::before, .brew-row::after {
+    content: ''; position: absolute; z-index: -1; pointer-events: none; opacity: 0;
+    transition: opacity .2s, inset .24s cubic-bezier(.2, .8, .2, 1);
+  }
+  .brew-row::before { inset: -2px; background: var(--mark); border-radius: 11px; }
+  .brew-row::after { inset: -2px; background: var(--bg); border-radius: 8px; }
+  .brew-row.current:hover { filter: none; }
+  .brew-row.current::before { inset: -7px; opacity: 1; }
+  .brew-row.current::after { inset: -4px; opacity: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    .brew-row, .brew-row::before, .brew-row::after { transition: none; }
+  }
+  .brew-row.off { opacity: 0.5; cursor: not-allowed; }
+  .brew-row .nm { font: 600 14px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis;
+                  white-space: nowrap; }
+  /* Under the name: the dose on the left, the grinder on the right. */
+  .brew-row .sum { color: var(--dim); font-family: var(--mono); font-size: 11.5px;
+                   grid-column: 1 / -1; }
+  .brew-row .grd { color: var(--dim); font-family: var(--mono); font-size: 11.5px;
+                   text-align: right; white-space: nowrap; }
+  .brew-row.current .sum, .brew-row.current .grd { color: inherit; opacity: 0.75; }
+  /* The Custom Brew card: just its title, dead centre. The actions that
+     belong to it (Reset, Save New Recipe) are on the brew panel, above BREW. */
+  .brew-row.custom { display: flex; flex-direction: column; align-items: center;
+                     justify-content: center; gap: 10px; min-height: 56px; text-align: center; }
+  .brew-row.custom .nm { font-size: 15px; }
+  dialog input[type=text] { width: 100%; font: 600 15px/1 var(--sans); padding: 11px 12px;
+      border: 0; border-radius: var(--r); background: var(--sunk); color: var(--ink);
+      margin-bottom: 14px; }
+  dialog input[type=text]:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+  /* --- the run column: what is brewing, then its log ------------------------- */
+  #run-panel { padding: 0; overflow: hidden; }
+  /* The recipe the machine was handed, painted in its own colour like its card. */
+  .run-card { padding: 18px; }
+  .run-card .run-name { font: 700 20px/1.25 var(--sans); letter-spacing: -0.01em;
+                        margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .run-card .run-state { font-size: 13px; font-weight: 650; }
+  .run-card .run-state.live { color: var(--accent); }
+  .run-card .run-state.ok { color: var(--ok); }
+  .run-card .run-state.bad { color: var(--danger); }
+  .run-card .run-sum { font: 12.5px var(--mono); color: var(--dim); margin-top: 4px; }
+  .run-card .eyebrow { color: inherit; opacity: 0.7; margin-bottom: 4px; }
+  .run-pours { width: 100%; border-collapse: collapse; margin-top: 12px;
+               font: 12.5px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+  .run-pours th { text-align: left; font: 600 11px var(--sans); color: var(--dim);
+                  text-transform: uppercase; letter-spacing: 0.06em; padding: 0 6px 4px 0; }
+  .run-pours td { padding: 4px 6px 4px 0; }
+  .run-pours td.n, .run-pours th.n { text-align: right; padding-right: 14px; }
+  .run-pours tbody tr:nth-child(odd) { background: var(--stripe); }
+  .run-empty { color: var(--dim); font-size: 13.5px; }
+  .logbox { padding: 14px 18px 18px; }
+  pre.log {
+    margin: 0; padding: 0; background: transparent; color: var(--ink);
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  pre.log:empty::before { content: 'No output yet.'; color: var(--dim); }
+
+  dialog { border: 0; border-radius: var(--r); background: var(--panel); color: var(--ink);
+           padding: 20px; max-width: 420px; width: calc(100% - 32px); }
+  dialog::backdrop { background: rgba(0,0,0,0.5); }
+  dialog h3 { margin: 0 0 12px; font-size: 16px; }
+  dialog p { margin: 0 0 14px; font-size: 13.5px; color: var(--dim); }
+  dialog .summary-box { font-family: var(--mono); font-size: 13px; padding: 10px 12px;
+                        background: var(--sunk); border-radius: var(--r); margin-bottom: 12px;
+                        font-variant-numeric: tabular-nums; }
+  dialog .btns { display: flex; gap: 8px; justify-content: flex-end; }
+  #color-preview { padding: 18px 16px; border-radius: var(--r); margin-bottom: 16px; }
+  #color-preview strong { display: block; font-size: 18px; }
+  #color-preview span { font: 12.5px var(--mono); opacity: .75; }
+  #color-dialog .cap { display: block; font-size: 12px; font-weight: 600; color: var(--dim);
+                       margin: 0 0 5px; }
+  /* A full colour selector: a field of saturation (across) and brightness (up) for the
+     chosen hue, a hue bar, and the hex value. */
+  #sv { position: relative; height: 170px; border-radius: var(--r); margin-bottom: 14px;
+        cursor: crosshair; touch-action: none; user-select: none; }
+  #sv-thumb { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+              border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #000;
+              pointer-events: none; }
+  #color-hue { -webkit-appearance: none; appearance: none; width: 100%; height: 22px;
+               border-radius: var(--r); margin: 0 0 14px; display: block; cursor: pointer;
+               background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  #color-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 30px;
+      background: #fff; border-radius: 2px; box-shadow: 0 0 0 1.5px #000; }
+  #color-hue::-moz-range-thumb { width: 8px; height: 30px; background: #fff; border: 0;
+      border-radius: 2px; box-shadow: 0 0 0 1.5px #000; }
+  #color-dialog input[type=text] { font-family: var(--mono); letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>webloom</h1>
+    <span class="warn" id="no-ble" hidden>No Web Bluetooth here: brewing needs Chrome or Edge</span>
+    <span class="store" id="store-state" hidden></span>
+    <button class="link" id="import">Import</button>
+    <button class="link" id="export">Export</button>
+    <input type="file" id="import-file" accept=".yaml,.yml" multiple hidden>
+  </div>
+
+  <div class="layout">
+    <!-- PARAMETERS: the main event ---------------------------------------- -->
+    <section class="panel brewpane" id="brewpane">
+      <div class="fields" id="fields"></div>
+      <div class="side" id="brewside">
+        <!-- the staged brew: its name (editable when it is a saved file) and status -->
+        <div id="staged">
+          <span id="staged-title">Custom Brew</span>
+          <textarea id="staged-name" rows="1" spellcheck="false" hidden></textarea>
+          <span class="note" id="staged-note"></span>
+          <span class="btns" id="staged-btns"></span>
+        </div>
+        <dl class="summary" id="summary"></dl>
+        <div id="banners"></div>
+        <!-- free-text notes on the staged recipe, autosaved -->
+        <div id="notes-box" hidden>
+          <label class="head" for="notes"><span>Notes</span>
+            <span id="notes-state"></span></label>
+          <textarea id="notes" rows="4" maxlength="10000"
+                    placeholder="How did it taste? What would you change?"></textarea>
+        </div>
+        <div class="bottom">
+          <!-- only while the custom recipe is staged -->
+          <div class="custom-actions" id="custom-actions" hidden>
+            <button id="custom-match" hidden></button>
+            <button id="custom-reset">Reset</button>
+            <button id="custom-save">Save New Recipe</button>
+          </div>
+          <!-- only while a saved recipe has edits that are not on disk yet -->
+          <ul class="edit-diff" id="edit-diff" hidden></ul>
+          <div class="edit-actions" id="edit-actions" hidden>
+            <button id="edit-discard">Discard changes</button>
+            <button class="primary" id="edit-save">Save</button>
+          </div>
+          <button class="danger brewbtn" id="start">BREW</button>
+          <div class="brewstatus" id="brew-status" role="status" hidden><span class="txt"><span
+            id="brew-status-text"></span><span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- the machine: the recipe being brewed, then the run's log ------------ -->
+    <section class="panel" id="run-panel">
+      <div class="run-card" id="run-card">
+        <div class="eyebrow">Brewing</div>
+        <div class="run-empty">Nothing brewed yet.</div>
+      </div>
+      <div class="logbox">
+        <div class="eyebrow">Logs</div>
+        <pre class="log" id="run-log"></pre>
+      </div>
+    </section>
+
+    <!-- saved brews: the left-hand column ------------------------------------ -->
+    <aside>
+      <div id="recent"></div>
+    </aside>
+  </div>
+</div>
+
+<dialog id="save-dialog">
+  <h3>Name this recipe</h3>
+  <input type="text" id="save-name" autocomplete="off" spellcheck="false">
+  <div class="btns">
+    <button id="save-cancel">Cancel</button>
+    <button class="primary" id="save-go">Save</button>
+  </div>
+</dialog>
+
+<dialog id="color-dialog">
+  <h3>Color</h3>
+  <div id="color-preview"><strong id="color-preview-name"></strong>
+    <span id="color-preview-sub"></span></div>
+  <div id="sv" aria-label="Saturation and brightness"><div id="sv-thumb"></div></div>
+  <label class="cap" for="color-hue">Hue</label>
+  <input type="range" id="color-hue" min="0" max="359" step="1">
+  <label class="cap" for="color-hex">Hex</label>
+  <input type="text" id="color-hex" maxlength="7" spellcheck="false" autocomplete="off">
+  <div class="btns">
+    <button id="color-cancel">Cancel</button>
+    <button class="primary" id="color-save">Save</button>
+  </div>
+</dialog>
+
+<dialog id="start-dialog">
+  <h3>Brew this remotely?</h3>
+  <div class="summary-box"><strong id="start-name"></strong><br>
+    <span id="start-summary"></span></div>
+  <p id="start-note" hidden>This brews the unsaved changes on screen. The saved recipe
+    stays as it is.</p>
+  <p>The machine will dispense near-boiling water.</p>
+  <div class="btns">
+    <button id="start-cancel">Cancel</button>
+    <button class="danger" id="start-go">Brew now</button>
+  </div>
+</dialog>
+
+<script type="importmap">
+{ "imports": { "xbloom-ble": "./vendor/xbloom-ble/index.js" } }
+</script>
+<script type="module">
+import { Api } from './src/api.js';
+import { Machine } from './src/machine.js';
+import { idbStore, persistence } from './src/store.js';
+import { zip } from './src/zip.js';
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
+  ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+let lastRows = [];
+let params = {};          // current parameter state
+let planData = null;      // last plan from /api/plan
+let config = null;
+let brews = [];           // cached brews, as shown in the saved list
+// The staged brew: {file, name, color, saved} when a saved recipe is staged, where `saved`
+// is its parameters as they are on disk; null for the custom brew, which is saved nowhere.
+// Editing a saved recipe changes only the page. The file is written when you press Save,
+// and Discard changes puts the page back to `saved`.
+let staged = null;
+let saveState = '';       // '' | 'saving' | 'error: …'
+let pending = null;       // {file} when the start dialog was opened from a cached brew
+let pollTimer = null, logSince = 0;
+
+// The parameters in four sections, top to bottom: grind, main, bloom, pours. Each has
+// its own colour (the tokens are the old headline hues, so every tone has them).
+const SECTIONS = [
+  {id: 'grind', hue: 'dose', keys: ['grind', 'rpm']},
+  {id: 'main', hue: 'temp', keys: ['dose', 'ratio', 'temp']},
+  {id: 'bloom', hue: 'bloom', keys: ['bloom_time', 'bloom_temp']},
+  {id: 'pours', hue: 'ratio', keys: ['patterns', 'pause', 'flow']},
+];
+// Set inside another card rather than with one of their own: the pour count is the
+// length of the pattern row (+ adds a pour, the × on a pour's number removes it).
+const FOLDED = new Set(['pours']);
+// Turning the grinder back on restores the last grind size, or this one.
+const GRIND_ON_DEFAULT = 55;
+let lastGrind = GRIND_ON_DEFAULT;
+
+// The page's "server" runs in the tab: same routes and JSON as `xbloom web` served.
+const api = new Api({store: await idbStore(), machine: new Machine()});
+// GETs answer an error as {error} (as the server's 400s did); POSTs throw it.
+const GET = (path) => api.get(path).catch((e) => ({error: e.message}));
+const POST = (path, body) => api.post(path, body || {});
+
+// --- parameters ------------------------------------------------------------
+function paramCard(row) {
+  const el = document.createElement('div');
+  el.className = 'p' + (row.is_default ? '' : ' on');
+
+  const label = document.createElement('label');
+  label.className = 'label';
+  // Sentence case: only the first letter capital. (The server's labels are lower-case
+  // words; "RPM" is the acronym.)
+  const word = (row.label[0].toUpperCase() + row.label.slice(1)).replace(/rpm/i, 'RPM');
+  label.textContent = word;
+  el.appendChild(label);
+
+  let input;
+  if (row.choices) {
+    input = document.createElement('select');
+    for (const c of row.choices) {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = c; input.appendChild(o);
+    }
+    input.value = row.value;
+  } else {
+    input = document.createElement('input');
+    input.type = 'number';
+    if (row.lo !== null) input.min = row.lo;
+    if (row.hi !== null) input.max = row.hi;
+    if (row.step !== null) input.step = row.step;
+    input.value = row.value;
+  }
+  input.id = 'p-' + row.key;
+  label.htmlFor = input.id;
+  const commit = () => {
+    const raw = input.value;
+    params[row.key] = row.choices && typeof row.choices[0] === 'string' ? raw : Number(raw);
+    refresh();
+  };
+  input.addEventListener('change', commit);
+  input.addEventListener('input', () => {
+    clearTimeout(input._t); input._t = setTimeout(commit, 250);
+  });
+  // The value cell. The input fills it, so clicking anywhere on the row's right side edits
+  // the number. The unit is laid over the input, a `left` that tracks the length of the
+  // value (the number font is monospace, so characters are a fixed `ch` wide; the tight
+  // letter-spacing takes 0.02em off each), and ignores the pointer so clicks reach the input.
+  const val = document.createElement('div');
+  val.className = 'val';
+  val.appendChild(input);
+  if (row.unit) {
+    const at = document.createElement('span');
+    at.className = 'unit-at';
+    const unit = document.createElement('span');
+    unit.className = 'unit';
+    unit.textContent = row.unit === 'C' ? '\u00b0C' : row.unit;
+    at.appendChild(unit);
+    const place = () => {
+      const n = Math.max(1, String(input.value).length);
+      at.style.left = `calc(${n}ch - ${(n * 0.02).toFixed(2)}em)`;
+    };
+    place();
+    input.addEventListener('input', place);
+    val.appendChild(at);
+  }
+  el.appendChild(val);
+
+  // Colour says whether this is on its default; the only thing left to offer is the
+  // way back, and that is worth showing only on a card that has somewhere to go.
+  if (!row.is_default) {
+    const revert = document.createElement('button');
+    revert.className = 'revert';
+    revert.textContent = '↺';
+    revert.title = `Back to the default, ${row.default_display}`;
+    revert.addEventListener('click', () => { params[row.key] = row.default; refresh(); });
+    el.appendChild(revert);
+  }
+  el.title = row.hint || '';
+  return el;
+}
+
+// --- pour patterns -------------------------------------------------------------
+// Icons for where each pour's water lands: a spiral out from the middle, a ring at the
+// edge, or one spot in the centre.
+const SPIRAL_D = (() => {
+  // A squared spiral, as its corner points: a short inner head (set just right of
+  // centre), then runs growing outward with five well-rounded 90-degree turns, and a
+  // short tail. Spans about 5.3..18.7 across, 6.4..17.6 down.
+  // Each corner is rounded as far as its runs allow, up to RR: a run between two corners
+  // gives each half its length; the head and tail give their whole length.
+  const RR = 3.4;
+  const pts = [[10.6, 12], [13.4, 12], [13.4, 17], [6, 17], [6, 7], [18, 7], [18, 15.25]]
+    .map(([x, y]) => [12 + (x - 12) * 1.12, 12 + (y - 12) * 1.12]);   // drawn 12% up
+  const f = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+  const unit = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
+    return [dx / n, dy / n];
+  };
+  const len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const last = pts.length - 1;
+  let d = 'M' + f(...pts[0]);
+  for (let k = 1; k < last; k++) {
+    const rr = Math.min(RR, len(pts[k - 1], pts[k]) / (k === 1 ? 1 : 2),
+                        len(pts[k], pts[k + 1]) / (k + 1 === last ? 1 : 2));
+    const [x, y] = pts[k], [ix, iy] = unit(pts[k - 1], pts[k]), [ox, oy] = unit(pts[k], pts[k + 1]);
+    d += ` L${f(x - ix * rr, y - iy * rr)} Q${f(x, y)} ${f(x + ox * rr, y + oy * rr)}`;
+  }
+  return d + ' L' + f(...pts[pts.length - 1]);
+})();
+const PATTERN_ICONS = {
+  spiral: `<path d="${SPIRAL_D}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+  ring: '<circle cx="12" cy="12" r="5.8" fill="none" stroke="currentColor" stroke-width="2.8"/>',
+  center: '<circle cx="12" cy="12" r="4.9" fill="currentColor"/>',
+};
+const patIcon = (name) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true">${PATTERN_ICONS[name] || ''}</svg>`;
+let openPat = null;          // index of the pour whose menu is open, or null
+
+/** Change the pour count from the pattern row: drop main pour `drop` (1-based), or add one
+ *  (a spiral) at the end. The patterns list is always one longer than the pours. */
+function setPours(list, n, drop) {
+  const next = list.slice();
+  if (drop) next.splice(drop, 1); else next.push('spiral');
+  params.pours = n;
+  params.patterns = next.join(',');
+  openPat = null;
+  refresh();
+}
+
+function patternsCard(row, poursRow) {
+  const el = document.createElement('div');
+  el.className = 'p pats-row' + (row.is_default ? '' : ' on');
+  el.style.display = 'block';
+  const list = String(row.value).split(',');
+  const wrap = document.createElement('div');
+  wrap.className = 'pats';
+  const counts = ((poursRow && poursRow.choices) || []).map(Number);
+  const pours = list.length - 1;
+  const canDrop = counts.includes(pours - 1), canAdd = counts.includes(pours + 1);
+  list.forEach((name, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'pat';
+    const cap = i === 0 ? 'Bloom' : String(i);
+    const capEl = i > 0 && canDrop
+      ? `<button type="button" class="cap drop" title="Remove pour ${i}" ` +
+        `aria-label="Remove pour ${i}"><span class="n">${i}</span><span class="x">\u00d7</span></button>`
+      : `<span class="cap">${esc(cap)}</span>`;
+    cell.innerHTML = `<button type="button" class="ico" ` +
+      `title="${esc(cap)}: ${esc(name)}" aria-haspopup="menu">${patIcon(name)}</button>` + capEl;
+    const drop = cell.querySelector('.drop');
+    if (drop) drop.addEventListener('click', (e) => {
+      e.stopPropagation(); setPours(list, pours - 1, i);
+    });
+    const btn = cell.querySelector('.ico');
+    btn.id = 'pat-' + i;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPat = openPat === i ? null : i;
+      renderParams(lastRows);
+    });
+    if (openPat === i) {
+      const menu = document.createElement('div');
+      menu.className = 'pat-menu';
+      menu.setAttribute('role', 'menu');
+      for (const opt of row.choices) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        if (opt === name) b.className = 'sel';
+        b.innerHTML = `${patIcon(opt)}<span>${esc(opt[0].toUpperCase() + opt.slice(1))}</span>`;
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const next = list.slice();
+          next[i] = opt;
+          params.patterns = next.join(',');
+          openPat = null;
+          refresh();
+        });
+        menu.appendChild(b);
+      }
+      cell.appendChild(menu);
+    }
+    wrap.appendChild(cell);
+  });
+  if (canAdd) {
+    const add = document.createElement('div');
+    add.className = 'pat';
+    add.innerHTML = '<button type="button" class="ico add" title="Add a pour" ' +
+      'aria-label="Add a pour"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="M12 7v10M7 12h10" fill="none" stroke="currentColor" ' +
+      'stroke-width="2.2" stroke-linecap="round"/></svg></button><span class="cap">&nbsp;</span>';
+    add.querySelector('button').addEventListener('click', (e) => {
+      e.stopPropagation(); setPours(list, pours + 1, 0);
+    });
+    wrap.appendChild(add);
+  }
+  el.appendChild(wrap);
+  if (!row.is_default) {
+    const revert = document.createElement('button');
+    revert.className = 'revert';
+    revert.textContent = '\u21ba';
+    revert.title = 'Back to the default: every pour a spiral';
+    revert.addEventListener('click', () => { params.patterns = row.default; refresh(); });
+    el.appendChild(revert);
+  }
+  el.title = row.hint || '';
+  return el;
+}
+// Closing the menu only removes it: re-rendering the fields here would swap out the very
+// control the closing click landed on (the grinder switch, say) mid-click.
+function closePat() {
+  openPat = null;
+  document.querySelectorAll('.pat-menu').forEach((m) => m.remove());
+}
+document.addEventListener('click', (e) => {
+  if (openPat !== null && !e.target.closest('.pat-menu')) closePat();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePat(); });
+window.addEventListener('scroll', closePat, true);
+
+/** The grinder switch. Off is grind 0 (pre-ground), which hides grind size and RPM;
+ *  on brings back the last grind size used. */
+function grinderCard() {
+  const on = Number(params.grind) > 0;
+  const el = document.createElement('label');
+  el.className = 'p toggle' + (on ? ' on' : ' off');
+  el.innerHTML = '<span class="label">Grinder</span><span class="val"><span class="switch">' +
+    `<input type="checkbox" id="p-grinder" role="switch"${on ? ' checked' : ''}>` +
+    `<span class="track"></span></span><span class="switch-state">${on ? 'on' : 'off'}</span></span>`;
+  el.title = 'Off: brew pre-ground coffee, the grinder is skipped';
+  el.querySelector('input').addEventListener('change', (e) => {
+    if (e.target.checked) params.grind = lastGrind || GRIND_ON_DEFAULT;
+    else { lastGrind = Number(params.grind) || lastGrind; params.grind = 0; }
+    refresh();
+  });
+  return el;
+}
+
+function renderParams(rows) {
+  lastRows = rows;
+  const focused = document.activeElement && document.activeElement.id;
+  const caret = focused && document.activeElement.selectionStart;
+  const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+  const placed = new Set([...SECTIONS.flatMap((s) => s.keys), ...FOLDED]);
+  const box = $('fields');
+  box.innerHTML = '';
+  const grinding = Number(params.grind) > 0;
+  if (grinding) lastGrind = Number(params.grind);
+  for (const sec of SECTIONS) {
+    const el = document.createElement('div');
+    el.className = 'sec sec-' + sec.id;
+    el.style.cssText = `--hue: var(--${sec.hue}); --tint: var(--${sec.hue}-soft)`;
+    // anything the server knows that no section names lands in "main", never lost
+    const keys = sec.id === 'main'
+      ? [...sec.keys, ...rows.map((r) => r.key).filter((k) => !placed.has(k))] : sec.keys;
+    if (sec.id === 'grind') el.appendChild(grinderCard());
+    for (const k of keys) {
+      const row = byKey[k];
+      if (!row) continue;
+      if (sec.id === 'grind' && !grinding) continue;
+      el.appendChild(k === 'patterns' ? patternsCard(row, byKey.pours) : paramCard(row));
+    }
+    box.appendChild(el);
+  }
+  const menu = box.querySelector('.pat-menu');
+  if (menu) {
+    const r = menu.parentElement.querySelector('.ico').getBoundingClientRect();
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.style.left = `${Math.max(8, r.left + r.width / 2 - menu.offsetWidth / 2)}px`;
+  }
+  const back = focused && $(focused);
+  if (back) {
+    back.focus();
+    if (caret !== null && caret !== undefined && back.setSelectionRange) {
+      try { back.setSelectionRange(caret, caret); } catch (e) { /* number inputs */ }
+    }
+  }
+}
+
+// --- saving the custom recipe ----------------------------------------------
+function openSave() {
+  if (staged || !planData || !planData.valid) {
+    if (planData && !planData.valid) alert(`Not saved \u2014 ${planData.error}`);
+    return;
+  }
+  $('save-name').value = planData.name;
+  $('save-dialog').showModal();
+  $('save-name').select();
+}
+
+async function saveRecipe() {
+  const name = $('save-name').value.trim();
+  if (!name) return;
+  try {
+    const d = await POST('/api/create', {params, name});
+    $('save-dialog').close();
+    await loadRecent();
+    await stage(d.file);
+  } catch (e) { alert(e.message); }
+}
+
+$('custom-match').addEventListener('click', () => {
+  const hit = matchingBrew();
+  if (hit) stage(hit.file);
+});
+$('custom-reset').addEventListener('click', () => stage(null));
+$('custom-save').addEventListener('click', openSave);
+$('save-cancel').addEventListener('click', () => $('save-dialog').close());
+$('save-go').addEventListener('click', saveRecipe);
+$('save-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); saveRecipe(); }
+});
+
+// --- colour -----------------------------------------------------------------
+// A recipe's colour is a hue plus "dark or light": the same saturation, and a lightness
+// at one end of the scale or the other, so white or black text is always the readable
+// choice. Only the resulting #rrggbb is stored; the tone is worked out from it again.
+
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return '#' + [f(0), f(8), f(4)].map((v) =>
+    Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+
+function hexToHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) {
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  return {h: Math.round(h), s: s * 100, l: l * 100};
+}
+
+/** The text for a background colour. White or black, whichever contrasts more (one of the
+ *  two always clears 4.5:1). In the mid-tones, where even the better of them is under 7:1,
+ *  the text is always white with a dark shadow behind it — never dark text with a light
+ *  shadow — and the shadow is what carries the legibility there. */
+function textFor(hex) {
+  const lin = (i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const y = 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+  const white = 1.05 / (y + 0.05), black = (y + 0.05) / 0.05;
+  if (Math.max(white, black) < 7) {
+    return {tone: 'tone-dark',
+            shadow: '-1px 1px 1px rgba(0,0,0,.6)'};
+  }
+  return {tone: white >= black ? 'tone-dark' : 'tone-light', shadow: ''};
+}
+
+function paint(el, hex) {
+  el.classList.remove('tone-dark', 'tone-light');
+  el.style.background = hex || '';
+  el.style.textShadow = '';
+  if (!hex) return;
+  const t = textFor(hex);
+  el.classList.add(t.tone);
+  el.style.textShadow = t.shadow;
+}
+
+// --- the colour selector ------------------------------------------------------
+// HSV, because its picture is the familiar one: hue picks the colour, then one field gives
+// saturation (left to right) and brightness (bottom to top).
+let pick = {h: 28, s: 0.7, v: 0.45};
+
+function hsvToHex({h, s, v}) {
+  const f = (n) => {
+    const k = (n + h / 60) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return '#' + [f(5), f(3), f(1)].map((x) =>
+    Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
+
+function hexToHsv(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) {
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return {h, s: max ? d / max : 0, v: max};
+}
+
+function renderColorDialog() {
+  const hex = hsvToHex(pick);
+  $('sv').style.background = `linear-gradient(to top, #000, transparent), ` +
+    `linear-gradient(to right, #fff, hsl(${pick.h} 100% 50%))`;
+  $('sv-thumb').style.left = `${pick.s * 100}%`;
+  $('sv-thumb').style.top = `${(1 - pick.v) * 100}%`;
+  $('color-hue').value = Math.round(pick.h) % 360;
+  if (document.activeElement !== $('color-hex')) $('color-hex').value = hex;
+  paint($('color-preview'), hex);
+}
+
+function openColor() {
+  if (!staged) return;
+  if (staged.color) pick = hexToHsv(staged.color);
+  $('color-preview-name').textContent = staged.name;
+  $('color-preview-sub').textContent = planData
+    ? `${planData.dose_g} g \u00b7 1:${planData.ratio} \u00b7 ${planData.total_ml} ml` : '';
+  renderColorDialog();
+  $('color-dialog').showModal();
+}
+
+async function saveColor(hex) {
+  try {
+    const d = await POST('/api/color', {file: staged.file, color: hex});
+    staged = {...staged, color: d.color};
+    $('color-dialog').close();
+    await loadRecent();
+  } catch (e) { alert(e.message); }
+}
+
+$('color-hue').addEventListener('input', (e) => { pick.h = Number(e.target.value); renderColorDialog(); });
+$('color-hex').addEventListener('input', (e) => {
+  const v = e.target.value.trim();
+  if (/^#[0-9a-f]{6}$/i.test(v)) { pick = hexToHsv(v.toLowerCase()); renderColorDialog(); }
+});
+$('color-hex').addEventListener('blur', renderColorDialog);
+{
+  const sv = $('sv');
+  const at = (e) => {
+    const r = sv.getBoundingClientRect();
+    pick.s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    pick.v = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    renderColorDialog();
+  };
+  sv.addEventListener('pointerdown', (e) => { sv.setPointerCapture(e.pointerId); at(e); });
+  sv.addEventListener('pointermove', (e) => { if (sv.hasPointerCapture(e.pointerId)) at(e); });
+}
+$('color-cancel').addEventListener('click', () => $('color-dialog').close());
+$('color-save').addEventListener('click', () => saveColor(hsvToHex(pick)));
+
+// --- the staged brew --------------------------------------------------------
+function matchingBrew() {
+  if (!planData || !planData.fingerprint) return null;
+  return brews.find((b) => b.readable && b.fingerprint === planData.fingerprint) || null;
+}
+
+/** Does the staged recipe have edits that are not on disk? */
+function isDirty() {
+  if (!staged || staged.readonly || !staged.saved) return false;
+  return Object.keys(staged.saved).some((k) => String(params[k]) !== String(staged.saved[k]));
+}
+
+/** Stage a saved recipe: its parameters become the page's, to edit and then Save or
+ *  discard. Passing null stages the custom brew at the defaults. Leaving a recipe with
+ *  unsaved edits asks first, unless `force` (the edits went somewhere, e.g. a fork). */
+async function stage(file, force) {
+  await flushNotes();
+  if (!force && isDirty()) {
+    if (file === staged.file) return;     // re-clicking it must not reload over the edits
+    if (!confirm(`Discard your unsaved changes to \u201c${staged.name}\u201d?`)) return;
+  }
+  if (!file) {
+    staged = null; saveState = '';
+    params = {...config.defaults};
+    await refresh();
+    loadRecent();
+    return;
+  }
+  const d = await GET('/api/recipe?file=' + encodeURIComponent(file));
+  if (d.error) { alert(d.error); return; }
+  if (!d.editable) {
+    // A recipe this generator cannot reproduce from parameters (hand-written, or saved
+    // before the generator's rules changed). It is staged read-only: it can be brewed,
+    // renamed, coloured and deleted — all of which act on the file as it is — but not
+    // edited, because showing parameters for it would put numbers over a brew they no
+    // longer describe, and editing them would rewrite it.
+    staged = {file: d.file, name: d.name, color: d.color, readonly: true, summary: d.summary};
+    saveState = '';
+    showNotes(d.notes);
+    params = {...config.defaults};   // the fields are dimmed and inert; not another brew's
+    await refresh();            // keeps the fields on screen; renderPlan locks them
+    loadRecent();
+    return;
+  }
+  params = {};
+  for (const k of Object.keys(config.defaults)) params[k] = d.params[k];
+  staged = {file: d.file, name: d.name, color: d.color, saved: {...params}};
+  saveState = '';
+  showNotes(d.notes);
+  await refresh();
+  loadRecent();
+}
+
+/** Write the staged recipe's edits to its file. Only for an editable, valid recipe. */
+async function saveEdits() {
+  if (!isDirty() || !planData || !planData.valid) return;
+  saveState = 'saving';
+  renderStaged();
+  try {
+    const d = await POST('/api/save', {file: staged.file, params});
+    // an unnamed brew's name follows its numbers
+    staged = {...staged, name: d.name, saved: {...params}};
+    saveState = '';
+    await loadRecent();
+  } catch (e) {
+    saveState = 'error: ' + e.message;
+  }
+  syncBusy();
+}
+
+/** Put the page back to the staged recipe as it is on disk. */
+function discardEdits() {
+  if (!staged || !staged.saved) return;
+  params = {...staged.saved};
+  saveState = '';
+  refresh();
+}
+
+$('edit-save').addEventListener('click', saveEdits);
+$('edit-discard').addEventListener('click', discardEdits);
+window.addEventListener('beforeunload', (e) => {
+  if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+});
+
+function renderStaged() {
+  const box = $('staged'), name = $('staged-name'), btns = $('staged-btns');
+  const hit = !staged && matchingBrew();
+  box.className = staged ? 'saved' : 'fresh';
+  name.hidden = !staged;
+  $('custom-actions').hidden = !!staged;
+  // The custom brew is, parameter for parameter, a recipe that is already saved: the
+  // button says so, and is the way to it.
+  $('custom-match').hidden = !hit;
+  if (hit) $('custom-match').textContent = `Matches: ${hit.name || hit.stem}`;
+  // The custom recipe's title is fixed text: no input, no save status, no actions here.
+  $('staged-title').hidden = !!staged;
+  $('notes-box').hidden = !staged;
+  if (staged && document.activeElement !== name) name.value = staged.name;
+  paint($('brewside'), staged && staged.color);
+  const dirty = isDirty();
+  $('staged-note').textContent = !staged ? ''
+    : staged.readonly ? 'read-only'
+    : saveState === 'saving' ? 'saving\u2026'
+    : saveState ? saveState
+    : dirty ? 'unsaved changes' : 'saved';
+  $('edit-actions').hidden = !dirty;
+  renderDiff(dirty);
+  const invalid = planData && !planData.valid;
+  $('edit-save').disabled = invalid || saveState === 'saving';
+  $('edit-save').title = invalid ? `Not saveable \u2014 ${planData.error}` : '';
+  $('fields').classList.toggle('locked', !!(staged && staged.readonly));
+
+  btns.innerHTML = '';
+  const add = (label, cls, fn, title) => {
+    const b = document.createElement('button');
+    b.className = 'small' + (cls ? ' ' + cls : '');
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', fn);
+    btns.appendChild(b);
+  };
+  if (staged) {
+    if (!staged.readonly) {
+      add('Fork', '', doFork,
+          'Save these settings, unsaved changes included, as a new brew and edit that ' +
+          'instead. This one stays as it is saved.');
+    }
+    add('Color', '', openColor, 'Colour this brew in the list and here');
+    add('Delete', 'danger', () => doDelete(staged.file, staged.name));
+  }
+  // Mark the list too, so the two views agree: the staged item is selected.
+  document.querySelectorAll('.brew-row').forEach((row) => {
+    const isNew = row.dataset.file === '';
+    row.classList.toggle('current', staged ? row.dataset.file === staged.file : isNew);
+  });
+}
+
+/** List each parameter that differs from the saved recipe, saved → on screen. */
+function renderDiff(dirty) {
+  const box = $('edit-diff');
+  box.hidden = !dirty;
+  if (!dirty) { box.innerHTML = ''; return; }
+  const unit = (r) => (r.unit === 'C' ? '\u00b0C' : r.unit ? ' ' + r.unit : '');
+  box.innerHTML = lastRows
+    .filter((r) => r.key in staged.saved && String(params[r.key]) !== String(staged.saved[r.key]))
+    .map((r) => `<li><span class="k">${esc(r.label.toLowerCase())}</span> ` +
+                `<span class="was">${esc(String(staged.saved[r.key]))}${esc(unit(r))}</span> ` +
+                `\u2192 <span class="now">${esc(String(params[r.key]))}${esc(unit(r))}</span></li>`)
+    .join('');
+}
+
+async function doFork() {
+  try {
+    await flushNotes();
+    const d = await POST('/api/fork', {params, name: staged.name, color: staged.color,
+                                       file: staged.file});
+    await loadRecent();
+    await stage(d.file, true);          // the edits went into the fork
+  } catch (e) { alert(e.message); }
+}
+
+async function doDelete(file, label) {
+  if (!confirm(`Delete \u201c${label}\u201d? The file goes for good.`)) return;
+  if (staged && staged.file === file) clearTimeout(notesTimer);
+  try {
+    await POST('/api/delete', {file});
+    if (staged && staged.file === file) { staged = null; saveState = ''; }
+    await loadRecent();
+    renderStaged();
+  } catch (e) { alert(e.message); }
+}
+
+// --- the plan --------------------------------------------------------------
+function renderPlan(p) {
+  planData = p;
+
+  // What this brew is, as a few short lines: the water, temperatures and pours its
+  // parameters generate. (Edits vs the saved recipe are listed above Save, not here.)
+  const temps = p.pours.map((x) => x.temp_c);
+  const pours = p.pours.map((x, i) => (i === 0 ? `<em>${x.ml}</em>` : String(x.ml))).join(' + ');
+  const line = (k, v, cls) => `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd>`;
+  if (staged && staged.readonly) {
+    $('summary').innerHTML =
+      line('Recipe', esc(staged.summary || '')) +
+      line('Note', 'Saved before the generator\u2019s rules changed, or not made by it. ' +
+                   'It brews exactly as saved but can\u2019t be edited here.', 'none');
+    $('banners').innerHTML = '';
+    syncBusy();
+    return;
+  }
+  $('summary').innerHTML =
+    line('Water', `${p.total_ml} ml = ${pours}`) +
+    line('Temp', `bloom ${temps[0]} \u00b7 pours ${temps[1]} \u2192 ${temps[temps.length - 1]} \u00b0C`) +
+    line('Pours', `${p.pours.length} \u00b7 ${p.grind === 0 ? 'pre-ground' : 'grind ' + p.grind}`);
+
+  const banners = [];
+  if (!p.valid) banners.push(`<div class="banner bad"><b>Invalid</b> ${esc(p.error)}</div>`);
+  if (p.oversize_ml) banners.push(
+    `<div class="banner warn"><b>${p.oversize_ml} ml pour</b> — over the ${p.max_pour_ml} ml the ` +
+    `app sends. The protocol splits it, but that frame shape is untested on hardware.</div>`);
+  $('banners').innerHTML = banners.join('');
+
+  syncBusy();
+}
+
+function query() {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined) q.set(k, v);
+  return q.toString();
+}
+
+async function refresh() {
+  const p = await GET('/api/plan?' + query());
+  if (p.error && !p.params) { $('banners').innerHTML = `<div class="banner bad">${esc(p.error)}</div>`; return; }
+  // The server fits the patterns to the pour count (one per pour); take its list back so
+  // the page and "unsaved changes" compare like with like.
+  if (p.params && p.params.patterns) params.patterns = p.params.patterns;
+  renderParams(p.rows);
+  renderPlan(p);
+}
+
+// --- saved brews ------------------------------------------------------------
+async function loadRecent() {
+  const d = await GET('/api/recent');
+  brews = d.brews;
+  // A collection of brews whose first item is the blank one. Every item does one thing
+  // when clicked — stage it — and nothing on a card edits it; that happens up in the
+  // staged bar, on the item that is selected.
+  //
+  // The list is reconciled, not rebuilt: a card that is still in the list stays the same
+  // DOM node and only has its contents updated. Rebuilding replaced the card under the
+  // pointer, which dropped its :hover (and with it the hover slide) the moment you
+  // clicked it.
+  const box = $('recent');
+  const have = new Map([...box.children].map((el) => [el.dataset.file, el]));
+  // The summary is brewgen.describe()'s fixed "10 g  1:17  170 ml  4 pours  grind 55";
+  // a card shows just its dose and its grinder. An unreadable one shows why instead.
+  const wanted = [{file: '', custom: true}, ...brews.map((b) => {
+    const dose = b.readable && /^([\d.]+) g/.exec(b.summary);
+    const grind = b.readable && /(pre-ground|grind \d+)$/.exec(b.summary);
+    return {file: b.file, name: b.name || b.stem, off: !b.readable, color: b.color,
+            dose: dose ? dose[1] + 'g' : '', grind: grind ? grind[1] : '',
+            sum: b.readable ? '' : b.summary};
+  })];
+
+  const make = (file) => {
+    const row = document.createElement('div');
+    row.className = 'brew-row';
+    row.dataset.file = file;
+    row.setAttribute('role', 'button');
+    const go = () => { if (!row.classList.contains('off')) stage(row.dataset.file || null); };
+    row.addEventListener('click', go);
+    row.addEventListener('keydown', (e) => {
+      if (e.target !== row) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+    });
+    return row;
+  };
+
+  wanted.forEach((w, i) => {
+    const row = have.get(w.file) || make(w.file);
+    have.delete(w.file);
+    row.classList.toggle('custom', !!w.custom);
+    row.classList.toggle('off', !!w.off);
+    paint(row, w.color);
+    row.tabIndex = w.off ? -1 : 0;
+    row.innerHTML = w.custom
+      ? '<div class="nm">Custom Brew</div>'
+      : `<div class="nm" style="grid-column: 1 / -1">${esc(w.name)}</div>` +
+        (w.sum ? `<div class="sum">${esc(w.sum)}</div>`
+               : `<div class="sum" style="grid-column: 1">${esc(w.dose)}</div>` +
+                 `<div class="grd">${esc(w.grind)}</div>`);
+    if (box.children[i] !== row) box.insertBefore(row, box.children[i] || null);
+  });
+  have.forEach((el) => el.remove());                 // cards whose recipe is gone
+  renderStaged();
+}
+
+// --- running ---------------------------------------------------------------
+let currentRun = null;
+const isRunning = () => currentRun && !currentRun.done;
+let runPhase = 'Connecting';   // what the live run is doing, read off its log
+let runBrewTime = '';          // "3:23", from the log's closing "Brew time:" line
+
+/** One log line → the phase it announces, or null. The log is `xbloom brew`'s own
+ *  output: its progress messages, then a `[state]` line per machine status. */
+function phaseOf(line) {
+  const rules = [
+    [/scanning/i, 'Scanning'],
+    [/^Using /, 'Connecting'],
+    [/Loading recipe/, 'Loading'],
+    [/Starting the brew remotely/, 'Starting'],
+    [/\[awaiting_confirm\]/, 'Confirm on machine'],
+    [/\[starting\]/, 'Grinding'],
+    [/\[brewing\]/, 'Brewing'],
+    [/\[(ready|complete)\]/, 'Finishing'],
+    [/\[no_water\]/, 'No water'],
+    [/\[no_beans\]/, 'No beans'],
+    [/^ERROR/, 'Error'],
+  ];
+  for (const [re, phase] of rules) if (re.test(line)) return phase;
+  return null;
+}
+
+/** Start a brew. The only call on this page that reaches the machine. */
+async function go(body) {
+  try {
+    const d = await POST('/api/start', body);
+    logSince = 0; $('run-log').textContent = ''; runPhase = 'Connecting'; runBrewTime = '';
+    showRun(d.run);
+    poll();
+    await loadRecent();       // a saved recipe that was brewed moves to the top
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function showRun(run) {
+  currentRun = run;
+  renderRun(run);
+  syncBusy();
+}
+
+/** The top of the run column: the recipe the machine was handed (from the run, not the
+ *  staged brew — you can stage and edit something else while it runs) and how it went. */
+function renderRun(run) {
+  const card = $('run-card');
+  const d = run.details || {};
+  const [cls, state] = !run.done ? ['live', runPhase.toLowerCase() + '\u2026']
+    : run.returncode === 0 ? ['ok', !run.started_brew ? 'loaded'
+        : 'finished' + (runBrewTime ? ` \u2013 ${runBrewTime} total brew time` : '')]
+    : ['bad', `failed (exit ${run.returncode})`];
+  const pours = (d.pours || []).map((p) =>
+    `<tr><td>${esc(p.label)}</td><td class="n">${p.ml}</td><td class="n">${p.temp_c}</td>` +
+    `<td class="n">${p.pause_s} s</td><td>${esc(p.pattern)}</td></tr>`).join('');
+  paint(card, d.color);
+  card.innerHTML =
+    `<div class="eyebrow">${run.done ? 'Last brew' : 'Brewing'}</div>` +
+    `<div class="run-name">${esc(d.name || run.recipe)}</div>` +
+    `<div class="run-state ${cls}">${state}</div>` +
+    (d.summary ? `<div class="run-sum">${esc(d.summary)}</div>` : '') +
+    (pours ? '<table class="run-pours"><thead><tr><th>Pour</th><th class="n">ml</th>' +
+             '<th class="n">\u00b0C</th><th class="n">wait</th><th>pattern</th></tr>' +
+             `</thead><tbody>${pours}</tbody></table>` : '');
+}
+
+/** Brew and the staged-bar buttons follow whether a run is live. */
+function syncBusy() {
+  const ok = (staged && staged.readonly) || (planData && planData.valid);
+  const live = isRunning();
+  $('start').disabled = !ok || live;
+  $('start').hidden = live;
+  $('brew-status').hidden = !live;
+  $('brew-status-text').textContent = runPhase;
+  renderStaged();
+}
+
+async function poll() {
+  const d = await GET('/api/run?since=' + logSince);
+  if (!d.run) return;
+  if (logSince === 0) { runPhase = 'Connecting'; runBrewTime = ''; }
+  for (const line of d.run.lines) {
+    runPhase = phaseOf(line) || runPhase;
+    const t = /^Brew time: (\d+:\d\d)/.exec(line);
+    if (t) runBrewTime = t[1];
+  }
+  if (d.run.lines.length) {
+    const log = $('run-log');
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+    log.textContent += d.run.lines.join('\n') + '\n';
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+  logSince = d.run.next;
+  showRun(d.run);
+  clearTimeout(pollTimer);
+  if (!d.run.done) pollTimer = setTimeout(poll, 1000);
+}
+
+// --- the start gate --------------------------------------------------------
+function openStart(from) {
+  // A saved recipe with unsaved edits brews what is on screen, as a one-off: the file
+  // is only ever changed by Save.
+  const dirty = isDirty();
+  pending = from || (staged && !dirty ? {file: staged.file} : {});
+  const file = pending.file;
+  const cached = file ? brews.find((b) => b.file === file) : null;
+  // Shown, not asked for: the name is whatever the brew is already called.
+  pending.name = cached ? (cached.name || cached.stem) : dirty ? staged.name : planData.name;
+  $('start-note').hidden = !dirty;
+  $('start-name').textContent = pending.name;
+  $('start-summary').textContent = cached
+    ? cached.summary
+    : `${planData.dose_g} g · 1:${planData.ratio} · ${planData.total_ml} ml · ` +
+      `${planData.pours.length} pours · ${planData.grind === 0 ? 'pre-ground' : 'grind ' + planData.grind}`;
+  $('start-dialog').showModal();
+}
+
+$('start-cancel').addEventListener('click', () => $('start-dialog').close());
+$('start-go').addEventListener('click', () => {
+  // The click on this button is the acknowledgement the server insists on.
+  const body = {acknowledge: true, name: pending.name};
+  if (pending && pending.file) body.file = pending.file; else body.params = params;
+  $('start-dialog').close();
+  go(body);
+});
+
+$('start').addEventListener('click', () => openStart(null));
+// The staged file's name, edited in place.
+$('staged-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  if (e.key === 'Escape') { e.target.value = staged.name; e.target.blur(); }
+});
+$('staged-name').addEventListener('blur', async () => {
+  const name = $('staged-name').value.trim();
+  if (!staged || !name || name === staged.name) { renderStaged(); return; }
+  try {
+    await flushNotes();               // notes are filed under the filename a rename moves
+    const d = await POST('/api/rename', {file: staged.file, name});
+    staged = {...staged, file: d.file, name: d.name};
+    await loadRecent();
+  } catch (e) { alert(e.message); }
+  renderStaged();
+});
+
+// --- notes on the staged recipe ---------------------------------------------
+// Saved as you type: a short pause after the last keystroke, or leaving the box, writes
+// them. They are kept beside the recipe, not in it, so this never touches the recipe file.
+const NOTES_DELAY = 700;
+let notesTimer = null;
+let notesSaved = '';          // the text as the server last confirmed it
+
+function showNotes(text) {
+  clearTimeout(notesTimer);
+  notesSaved = text || '';
+  $('notes').value = notesSaved;
+  $('notes-state').textContent = '';
+}
+
+/** Write the notes now if they differ from what is saved. Safe to call any time. */
+async function flushNotes() {
+  clearTimeout(notesTimer);
+  const text = $('notes').value;
+  if (!staged || text === notesSaved) return;
+  const file = staged.file;
+  $('notes-state').textContent = 'saving\u2026';
+  try {
+    await POST('/api/notes', {file, notes: text});
+    if (staged && staged.file === file) {
+      notesSaved = text;
+      $('notes-state').textContent = $('notes').value === text ? 'saved' : '';
+    }
+  } catch (e) {
+    $('notes-state').textContent = 'not saved \u2014 ' + e.message;
+  }
+}
+
+$('notes').addEventListener('input', () => {
+  clearTimeout(notesTimer);
+  $('notes-state').textContent = '';
+  notesTimer = setTimeout(flushNotes, NOTES_DELAY);
+});
+$('notes').addEventListener('blur', flushNotes);
+// Closing the tab mid-pause: start the write; IndexedDB usually finishes it.
+window.addEventListener('pagehide', () => {
+  if (!staged || $('notes').value === notesSaved) return;
+  POST('/api/notes', {file: staged.file, notes: $('notes').value});
+});
+
+// --- this browser: storage, import / export, Bluetooth --------------------
+async function showStorage() {
+  const p = await persistence();
+  if (p === null) return;
+  const el = $('store-state');
+  el.hidden = false;
+  el.textContent = p ? 'Stored persistently' : 'Stored in this browser (may be cleared)';
+  el.title = p ? 'The browser will not evict these recipes to free space.'
+               : 'The browser may clear these recipes under storage pressure: export a copy.';
+}
+
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const files = await Promise.all([...e.target.files].map(async (f) =>
+    ({name: f.name, text: await f.text()})));
+  e.target.value = '';
+  try {
+    await POST('/api/import', {files});
+    await loadRecent();
+    showStorage();
+  } catch (err) { alert(err.message); }
+});
+
+$('export').addEventListener('click', async () => {
+  const {files} = await POST('/api/export');
+  if (!files.length) return;
+  const url = URL.createObjectURL(new Blob([zip(files)], {type: 'application/zip'}));
+  const a = Object.assign(document.createElement('a'),
+    {href: url, download: `webloom-recipes-${new Date().toISOString().slice(0, 10)}.zip`});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$('no-ble').hidden = Boolean(navigator.bluetooth);
+
+// --- boot -----------------------------------------------------------------
+(async function init() {
+  config = await GET('/api/config');
+  params = {...config.defaults};
+  await refresh();
+  await loadRecent();
+  await poll();
+  showStorage();
+})();
+</script>
+</body>
+</html>
