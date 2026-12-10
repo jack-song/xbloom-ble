@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>webloom · settings</title>
+<style>
+  /* The main page's base tokens (index.html), trimmed to what this page uses. */
+  :root {
+    --bg: #f6f5f3; --panel: #ffffff; --sunk: #f0efec;
+    --ink: #1c1917; --dim: #78716c; --line: #e7e5e4;
+    --danger: #b91c1c; --ok: #15803d;
+    --r: 4px;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141317; --panel: #1d1c21; --sunk: #26252b;
+      --ink: #f4f3f1; --dim: #a8a29e; --line: #35333a;
+      --danger: #fca5a5; --ok: #6ee7a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 22px 16px 64px; }
+  .topbar { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; }
+  h1 { font-size: 17px; margin: 0 auto 0 0; letter-spacing: -0.01em; }
+  a.link { font-size: 12px; color: var(--dim); text-decoration: none; }
+  a.link:hover { color: var(--ink); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+            padding: 14px 16px; margin: 0 0 12px; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: var(--dim); font-weight: 600; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--dim); font-size: 13px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: var(--r);
+           border: 1px solid var(--line); background: var(--sunk); color: var(--ink);
+           cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button:disabled { opacity: .5; cursor: default; }
+  #result:empty { display: none; }
+  #result { margin: 10px 0 0; font-size: 13px; }
+  #result.error { color: var(--danger); }
+  #result.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>Settings</h1>
+    <a class="link" href="./">← webloom</a>
+  </div>
+
+  <section id="storage" hidden>
+    <h2>Storage</h2>
+    <p id="store-state"></p>
+    <p class="muted" id="store-note"></p>
+  </section>
+
+  <section>
+    <h2>Backup</h2>
+    <p class="muted">Every recipe with its notes, colour and brew history, as one file.
+      Import merges: it never overwrites or removes a recipe. It also takes loose .yaml
+      recipes.</p>
+    <div class="btns">
+      <button id="export">Export</button>
+      <button id="import">Import…</button>
+      <input type="file" id="import-file" accept=".json,.yaml,.yml" multiple hidden>
+    </div>
+    <p id="result"></p>
+  </section>
+</div>
+
+<script type="importmap">
+{ "imports": { "xbloom-ble": "./vendor/xbloom-ble/index.js" } }
+</script>
+<script type="module">
+import { Api } from './src/api.js';
+import { idbStore, persistence } from './src/store.js';
+
+const $ = (id) => document.getElementById(id);
+const api = new Api({store: await idbStore(), machine: null});
+const plural = (n) => `${n} recipe${n === 1 ? '' : 's'}`;
+
+function say(text, kind = '') {
+  $('result').textContent = text;
+  $('result').className = kind;
+}
+
+async function showCount() {
+  const n = (await api.post('/api/export')).recipes.length;
+  $('export').textContent = `Export ${plural(n)}`;
+  $('export').disabled = n === 0;
+}
+
+async function showStorage() {
+  const p = await persistence();
+  if (p === null) return;
+  $('storage').hidden = false;
+  $('store-state').textContent = p ? 'Stored persistently in this browser'
+                                   : 'Stored in this browser; it may be cleared';
+  $('store-note').textContent = p ? 'The browser will not evict your recipes to free space.'
+                                  : 'Under storage pressure the browser may clear your recipes: keep a backup.';
+}
+
+$('export').addEventListener('click', async () => {
+  const backup = await api.post('/api/export');
+  const blob = new Blob([JSON.stringify(backup, null, 1) + '\n'], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'),
+    {href: url, download: `webloom-backup-${new Date().toISOString().slice(0, 10)}.json`});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const files = await Promise.all([...e.target.files].map(async (f) =>
+    ({name: f.name, text: await f.text()})));
+  e.target.value = '';
+  try {
+    const {added} = await api.post('/api/import', {files});
+    say(added.length ? `Added ${plural(added.length)}.` : 'Already up to date.', 'ok');
+  } catch (err) { say(err.message, 'error'); }
+  showCount();
+});
+
+showCount();
+showStorage();
+</script>
+</body>
+</html>

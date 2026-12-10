@@ -72,11 +72,10 @@
   h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
   .topbar { display: flex; align-items: baseline; gap: 14px; margin: 0 0 16px; flex-wrap: wrap; }
   .topbar h1 { margin-right: auto; }
-  .topbar .store, .topbar .warn { font-size: 12px; color: var(--muted, #8a909b); }
+  .topbar .warn { font-size: 12px; color: var(--muted, #8a909b); }
   .topbar .warn { color: #e0a458; }
-  .topbar button.link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px;
-      color: var(--muted, #8a909b); cursor: pointer; }
-  .topbar button.link:hover { color: inherit; }
+  .topbar a.link { font-size: 12px; color: var(--muted, #8a909b); text-decoration: none; }
+  .topbar a.link:hover { color: inherit; }
   .muted { color: var(--dim); }
   .eyebrow {
     font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim);
@@ -458,10 +457,7 @@
   <div class="topbar">
     <h1>webloom</h1>
     <span class="warn" id="no-ble" hidden>No Web Bluetooth here: brewing needs Chrome or Edge</span>
-    <span class="store" id="store-state" hidden></span>
-    <button class="link" id="import">Import</button>
-    <button class="link" id="export">Export</button>
-    <input type="file" id="import-file" accept=".yaml,.yml" multiple hidden>
+    <a class="link" href="settings.html">Settings</a>
   </div>
 
   <div class="layout">
@@ -568,7 +564,6 @@
 import { Api } from './src/api.js';
 import { Machine } from './src/machine.js';
 import { idbStore, persistence } from './src/store.js';
-import { zip } from './src/zip.js';
 'use strict';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
@@ -1516,39 +1511,7 @@ window.addEventListener('pagehide', () => {
   POST('/api/notes', {file: staged.file, notes: $('notes').value});
 });
 
-// --- this browser: storage, import / export, Bluetooth --------------------
-async function showStorage() {
-  const p = await persistence();
-  if (p === null) return;
-  const el = $('store-state');
-  el.hidden = false;
-  el.textContent = p ? 'Stored persistently' : 'Stored in this browser (may be cleared)';
-  el.title = p ? 'The browser will not evict these recipes to free space.'
-               : 'The browser may clear these recipes under storage pressure: export a copy.';
-}
-
-$('import').addEventListener('click', () => $('import-file').click());
-$('import-file').addEventListener('change', async (e) => {
-  const files = await Promise.all([...e.target.files].map(async (f) =>
-    ({name: f.name, text: await f.text()})));
-  e.target.value = '';
-  try {
-    await POST('/api/import', {files});
-    await loadRecent();
-    showStorage();
-  } catch (err) { alert(err.message); }
-});
-
-$('export').addEventListener('click', async () => {
-  const {files} = await POST('/api/export');
-  if (!files.length) return;
-  const url = URL.createObjectURL(new Blob([zip(files)], {type: 'application/zip'}));
-  const a = Object.assign(document.createElement('a'),
-    {href: url, download: `webloom-recipes-${new Date().toISOString().slice(0, 10)}.zip`});
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
-
+// --- this browser: Bluetooth ---------------------------------------------
 $('no-ble').hidden = Boolean(navigator.bluetooth);
 
 // --- boot -----------------------------------------------------------------
@@ -1558,7 +1521,7 @@ $('no-ble').hidden = Boolean(navigator.bluetooth);
   await refresh();
   await loadRecent();
   await poll();
-  showStorage();
+  persistence();            // ask once to be exempt from eviction (status on Settings)
 })();
 </script>
 </body>

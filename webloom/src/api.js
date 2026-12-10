@@ -20,6 +20,19 @@ export class ApiError extends Error {
 }
 
 const MAX_NOTES = 10_000;
+const BACKUP_FORMAT = 'webloom-backup';
+const BACKUP_VERSION = 1;
+
+/** A webloom backup's parsed JSON, or null when `text` isn't one (e.g. a YAML recipe). */
+export function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data?.format !== BACKUP_FORMAT) return null;
+  if (data.version !== BACKUP_VERSION || !Array.isArray(data.recipes)) {
+    throw new ApiError(`unsupported backup (version ${data.version})`);
+  }
+  return data;
+}
 const YAML_RE = /\.yaml$/;
 const stemOf = (file) => file.replace(YAML_RE, '');
 
@@ -217,12 +230,27 @@ export class Api {
     return { file: target, stem: stemOf(target), name: nm };
   }
 
-  /** Add YAML recipe files ({files: [{name, text}]}) as saved recipes. Never overwrites. */
+  /**
+   * Add recipes from files ({files: [{name, text}]}): a webloom backup (see `export`) or
+   * loose YAML recipes. Merges, never overwrites or wipes: a record already here with the
+   * same file and text is skipped; any other clash is added under a new file name.
+   */
   async import({ files } = {}) {
     if (!Array.isArray(files)) throw new ApiError('nothing to import');
     const added = [];
     for (const f of files) {
       const text = String(f.text ?? '');
+      const backup = parseBackup(text);
+      if (backup) {
+        if (backup.recipes.some((r) => typeof r?.text !== 'string')) {
+          throw new ApiError(`${f.name}: a recipe in this backup has no text`);
+        }
+        for (const r of backup.recipes) {
+          const file = await this._restore(r);
+          if (file) added.push(file);
+        }
+        continue;
+      }
       const [summary, ok] = B.describe(text);
       if (!ok) throw new ApiError(`${f.name}: ${summary}`);
       const stem = String(f.name ?? 'recipe').replace(/\.ya?ml$/i, '').replace(/[^\w.-]+/g, '-');
@@ -233,15 +261,12 @@ export class Api {
     return { added };
   }
 
-  /** Every saved recipe as {name, text}, for a download (notes as a side file). */
+  /** Everything webloom keeps (every recipe record, verbatim) as one backup object. */
   async export() {
-    const recs = await this.store.all();
-    const files = recs.map((r) => ({ name: r.file, text: r.text }));
-    const notes = Object.fromEntries(recs.filter((r) => r.notes).map((r) => [r.file, r.notes]));
-    if (Object.keys(notes).length) {
-      files.push({ name: 'notes.json', text: JSON.stringify(notes, null, 1) + '\n' });
-    }
-    return { files };
+    const recipes = (await this.store.all()).map(({ file, text, mtime, brewedAt, notes }) =>
+      ({ file, text, mtime, brewedAt: brewedAt ?? null, notes: notes ?? '' }));
+    recipes.sort((a, b) => a.file.localeCompare(b.file));
+    return { format: BACKUP_FORMAT, version: BACKUP_VERSION, recipes };
   }
 
   // -- the machine
@@ -315,6 +340,21 @@ export class Api {
 
   async _put(rec) {
     return this.store.put({ notes: '', brewedAt: null, ...rec, mtime: this.now().getTime() });
+  }
+
+  /** Put one backup record back as it was; → its file, or null if it is already here. */
+  async _restore(r) {
+    const text = String(r.text);
+    const want = String(r.file ?? '').trim() || 'recipe.yaml';
+    const have = await this.store.get(want);
+    if (have?.text === text) return null;
+    const file = have ? await this._unique(stemOf(want)) : want;
+    const num = (v) => (Number.isFinite(v) ? v : null);
+    await this.store.put({
+      file, text, mtime: num(r.mtime) ?? this.now().getTime(), brewedAt: num(r.brewedAt),
+      notes: typeof r.notes === 'string' ? r.notes.slice(0, MAX_NOTES) : '',
+    });
+    return file;
   }
 
   async _unique(stem) {

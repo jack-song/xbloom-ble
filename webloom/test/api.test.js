@@ -100,8 +100,35 @@ test('import refuses an unreadable recipe and never overwrites', async () => {
   const { api } = setup();
   await assert.rejects(api.post('/api/import', { files: [{ name: 'bad.yaml', text: 'x: 1' }] }));
   const made = await api.post('/api/create', { params: {}, name: 'A' });
-  const text = (await api.post('/api/export')).files[0].text;
+  const text = (await api.post('/api/export')).recipes[0].text;
   const { added } = await api.post('/api/import',
     { files: [{ name: made.file, text }] });
   assert.notEqual(added[0], made.file);
+});
+
+test('a backup restores every record exactly, and re-importing it adds nothing', async () => {
+  const { api } = setup();
+  const made = await api.post('/api/create', { params: {}, name: 'Daily' });
+  await api.post('/api/notes', { file: made.file, notes: 'nutty' });
+  await api.post('/api/start', { file: made.file, acknowledge: true, name: 'Daily' });
+  await settle();
+  const backup = await api.post('/api/export');
+  assert.equal(backup.format, 'webloom-backup');
+
+  const fresh = setup().api;
+  const file = { name: 'webloom-backup.json', text: JSON.stringify(backup) };
+  assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, [made.file]);
+  assert.deepEqual(await fresh.post('/api/export'), backup);
+  assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, []);
+});
+
+test('a backup never overwrites a different recipe under the same file', async () => {
+  const { api } = setup();
+  const made = await api.post('/api/create', { params: {}, name: 'A' });
+  const backup = await api.post('/api/export');
+  backup.recipes[0].text += '# edited\n';
+  const { added } = await api.post('/api/import',
+    { files: [{ name: 'b.json', text: JSON.stringify(backup) }] });
+  assert.notEqual(added[0], made.file);
+  assert.equal((await api.post('/api/export')).recipes.length, 2);
 });

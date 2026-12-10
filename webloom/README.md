@@ -3,7 +3,8 @@
 A static web app for the xBloom Studio pour-over machine: generate a recipe from a few
 parameters, keep your recipes, and load or brew them over **Web Bluetooth**. No server,
 no account: recipes live in the browser (IndexedDB), the machine is reached directly
-from the tab.
+from the tab. **Settings → Export** saves everything webloom keeps (every recipe with its
+notes, colour and brew history) as one `.json` backup; **Import** merges one back.
 
 It is the browser port of `xbloom web` from [xbloom-ble](../), with the same page and
 the same recipe generator.
@@ -30,11 +31,11 @@ to `/api/start` (in `src/api.js`), the one route that calls `client.start()`.
 
 ```
 index.html          the page (UI only); talks to src/api.js like it once talked to a server
+settings.html       storage status, backup export / import
 src/api.js          the routes xbloom web served, over IndexedDB + Web Bluetooth
 src/brewgen.js      the condensed recipe format: parameters → pours → YAML
 src/machine.js      one BLE link, one run: load (and only on request, start), telemetry log
 src/store.js        IndexedDB (and an in-memory twin for tests); persistent-storage check
-src/zip.js          export all recipes as one .zip
 vendor/xbloom-ble   the BLE layer, imported only as "xbloom-ble" (import map / package)
 vendor/js-yaml      YAML parser (MIT)
 test/               node --test
