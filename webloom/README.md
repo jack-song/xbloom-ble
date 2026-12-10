@@ -1,4 +1,4 @@
-# webloom
+# Bloom on web (`webloom/`)
 
 A static web app for the xBloom Studio pour-over machine: generate a recipe from a few
 parameters, keep your recipes, and load or brew them over **Web Bluetooth**. No server,
