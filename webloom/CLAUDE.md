@@ -27,5 +27,5 @@ Loading a recipe only arms the machine; it never starts a brew. In webloom:
 ```sh
 npm install && node --test
 python3 -m http.server -d . 8000
-./build.sh deploy            # Cloudflare Pages project "bloomonweb" (bloomonweb.pages.dev)
+./build.sh deploy            # bumps + commits the version, then Cloudflare Pages "bloomonweb"
 ```

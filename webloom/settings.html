@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="webloom-version" content="">  <!-- stamped by build.sh -->
 <title>webloom · settings</title>
 <style>
   /* The main page's base tokens (index.html), trimmed to what this page uses. */
@@ -45,6 +46,8 @@
   #result { margin: 10px 0 0; font-size: 13px; }
   #result.error { color: var(--danger); }
   #result.ok { color: var(--ok); }
+  #version { margin: 24px 0 0; text-align: center; font-size: 11px; color: var(--dim);
+             opacity: .35; }
 </style>
 </head>
 <body>
@@ -72,6 +75,7 @@
     </div>
     <p id="result"></p>
   </section>
+  <p id="version" hidden></p>
 </div>
 
 <script type="importmap">
@@ -127,6 +131,9 @@ $('import-file').addEventListener('change', async (e) => {
   } catch (err) { say(err.message, 'error'); }
   showCount();
 });
+
+const version = document.querySelector('meta[name="webloom-version"]').content;
+if (version) Object.assign($('version'), {hidden: false, textContent: `v${version}`});
 
 showCount();
 showStorage();
