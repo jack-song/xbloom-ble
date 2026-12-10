@@ -13,7 +13,7 @@ the same recipe generator.
 ```sh
 python3 -m http.server -d webloom 8000      # then open http://localhost:8000
 ./build.sh                                 # static site in dist/
-./build.sh deploy                          # dist/ → Cloudflare Pages project "webloom"
+./build.sh deploy                          # dist/ → https://bloomonweb.pages.dev
 ```
 
 Chrome or Edge (desktop or Android), over `https://` or `http://localhost`. Safari, iOS
