@@ -1,6 +1,6 @@
 {
   "name": "webloom",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Static Web Bluetooth app for the xBloom Studio: recipe generator, saved recipes, load and (explicitly) brew.",
   "type": "module",
