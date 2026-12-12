@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Api } from '../src/api.js';
+import * as Backup from '../src/backup.js';
+import { strFromU8, strToU8, unzipSync, zipSync } from '../vendor/fflate/fflate.mjs';
 import { memoryStore } from '../src/store.js';
 
 /** A client that records which calls reached it, and a machine that hands it out. */
@@ -106,29 +108,65 @@ test('import refuses an unreadable recipe and never overwrites', async () => {
   assert.notEqual(added[0], made.file);
 });
 
-test('a backup restores every record exactly, and re-importing it adds nothing', async () => {
-  const { api } = setup();
+async function brewedWithNotes(api) {
   const made = await api.post('/api/create', { params: {}, name: 'Daily' });
-  await api.post('/api/notes', { file: made.file, notes: 'nutty' });
+  await api.post('/api/notes', { file: made.file, notes: 'nutty\nfiner next time' });
   await api.post('/api/start', { file: made.file, acknowledge: true, name: 'Daily' });
   await settle();
-  const backup = await api.post('/api/export');
-  assert.equal(backup.format, 'webloom-backup');
+  return made;
+}
 
-  const fresh = setup().api;
-  const file = { name: 'webloom-backup.json', text: JSON.stringify(backup) };
-  assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, [made.file]);
-  assert.deepEqual(await fresh.post('/api/export'), backup);
-  assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, []);
+for (const [kind, write] of [
+  ['webloom YAML', (rs) => ({ name: 'webloom-backup.yaml', text: Backup.toYaml(rs) })],
+  ['xbloom-ble zip', (rs) => ({ name: 'xbloom-ble.zip', bytes: Backup.toXbloomBle(rs) })],
+  ['webloom JSON (v1)', (rs) => ({ name: 'webloom-backup.json', text: JSON.stringify(
+    { format: 'webloom-backup', version: 1, recipes: rs }) })],
+]) {
+  test(`a ${kind} backup restores every record exactly; re-importing adds nothing`, async () => {
+    const { api } = setup();
+    const made = await brewedWithNotes(api);
+    const backup = await api.post('/api/export');
+    assert.equal(backup.recipes[0].notes, 'nutty\nfiner next time');
+    assert.ok(backup.recipes[0].brewedAt);
+
+    const fresh = setup().api;
+    const file = write(backup.recipes);
+    assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, [made.file]);
+    assert.deepEqual(await fresh.post('/api/export'), backup);
+    assert.deepEqual((await fresh.post('/api/import', { files: [file] })).added, []);
+  });
+}
+
+test('the xbloom-ble zip is recipes/*.yaml plus metadata.json', async () => {
+  const { api } = setup();
+  const made = await brewedWithNotes(api);
+  const { recipes: [r] } = await api.post('/api/export');
+  const zip = unzipSync(Backup.toXbloomBle([r]));
+  assert.deepEqual(Object.keys(zip).sort(), ['metadata.json', `recipes/${made.file}`]);
+  assert.equal(strFromU8(zip[`recipes/${made.file}`]), r.text);
+  const meta = JSON.parse(strFromU8(zip['metadata.json']))[made.file];
+  assert.equal(meta.notes, r.notes);
+  assert.equal(Date.parse(meta.brewed_at), r.brewedAt);
+});
+
+test("an xbloom-ble recipe's own note: becomes its notes", async () => {
+  const { api } = setup();
+  const text = 'name: Washed\ndose_g: 16\ngrind: 62\nnote: clean, balanced\npours:\n' +
+    '  - {ml: 45, temp_c: 93, pattern: spiral, rpm: 80}\n  - {ml: 195, temp_c: 91, pattern: spiral, rpm: 80}\n';
+  const bytes = zipSync({ 'recipes/washed.yaml': strToU8(text) });
+  await api.post('/api/import', { files: [{ name: 'x.zip', bytes }] });
+  await api.post('/api/import', { files: [{ name: 'loose.yaml', text }] });
+  const notes = (await api.post('/api/export')).recipes.map((r) => r.notes);
+  assert.deepEqual(notes, ['clean, balanced', 'clean, balanced']);
 });
 
 test('a backup never overwrites a different recipe under the same file', async () => {
   const { api } = setup();
   const made = await api.post('/api/create', { params: {}, name: 'A' });
-  const backup = await api.post('/api/export');
-  backup.recipes[0].text += '# edited\n';
+  const { recipes } = await api.post('/api/export');
+  recipes[0].text += '# edited\n';
   const { added } = await api.post('/api/import',
-    { files: [{ name: 'b.json', text: JSON.stringify(backup) }] });
+    { files: [{ name: 'b.yaml', text: Backup.toYaml(recipes) }] });
   assert.notEqual(added[0], made.file);
   assert.equal((await api.post('/api/export')).recipes.length, 2);
 });

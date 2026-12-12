@@ -4,7 +4,10 @@ A static web app for the xBloom Studio pour-over machine: generate a recipe from
 parameters, keep your recipes, and load or brew them over **Web Bluetooth**. No server,
 no account: recipes live in the browser (IndexedDB), the machine is reached directly
 from the tab. **Settings → Export** saves everything webloom keeps (every recipe with its
-notes, colour and brew history) as one `.json` backup; **Import** merges one back.
+notes, colour and last brew) as one `.yaml` backup, or with the *xbloom-ble format*
+toggle as a `.zip` the [Python library](https://github.com/Janczykkkko/xbloom-ble) reads:
+`recipes/*.yaml` plus a `metadata.json` of notes and brew times. **Import** merges either
+back (and older `.json` backups, and loose recipe `.yaml` files).
 
 It is the browser port of `xbloom web` from [xbloom-ble](../), with the same page and
 the same recipe generator.
@@ -33,11 +36,13 @@ to `/api/start` (in `src/api.js`), the one route that calls `client.start()`.
 index.html          the page (UI only); talks to src/api.js like it once talked to a server
 settings.html       storage status, backup export / import
 src/api.js          the routes xbloom web served, over IndexedDB + Web Bluetooth
+src/backup.js       backup files: webloom YAML, xbloom-ble zip (and old JSON, read only)
 src/brewgen.js      the condensed recipe format: parameters → pours → YAML
 src/machine.js      one BLE link, one run: load (and only on request, start), telemetry log
 src/store.js        IndexedDB (and an in-memory twin for tests); persistent-storage check
 vendor/xbloom-ble   the BLE layer, imported only as "xbloom-ble" (import map / package)
 vendor/js-yaml      YAML parser (MIT)
+vendor/fflate       zip (MIT)
 test/               node --test
 ```
 
