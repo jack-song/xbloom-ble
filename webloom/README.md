@@ -34,7 +34,7 @@ to `/api/start` (in `src/api.js`), the one route that calls `client.start()`.
 
 ```
 index.html          the page (UI only); talks to src/api.js like it once talked to a server
-settings.html       storage status, backup export / import
+settings.html       storage status, backup export / import, generator settings reference
 src/api.js          the routes xbloom web served, over IndexedDB + Web Bluetooth
 src/backup.js       backup files: webloom YAML, xbloom-ble zip (and old JSON, read only)
 src/brewgen.js      the condensed recipe format: parameters → pours → YAML

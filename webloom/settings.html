@@ -47,6 +47,9 @@
   #result { margin: 10px 0 0; font-size: 13px; }
   #result.error { color: var(--danger); }
   #result.ok { color: var(--ok); }
+  .rules { margin: 0 0 10px; font-size: 13px; }
+  .rules dt { font-weight: 600; margin: 8px 0 0; }
+  .rules dd { margin: 0; color: var(--dim); }
   #version { margin: 24px 0 0; text-align: center; font-size: 11px; color: var(--dim);
              opacity: .35; }
 </style>
@@ -78,6 +81,40 @@
       <span class="muted">· a .zip of recipes/*.yaml + metadata.json, for the Python
       library</span></label>
     <p id="result"></p>
+  </section>
+
+  <section>
+    <h2>Generator settings</h2>
+    <p class="muted">How each setting becomes the pours of the generated recipe.</p>
+    <dl class="rules">
+      <dt>dose</dt>
+      <dd>Coffee in grams. With ratio, sets the total water. Also sizes the bloom: 3× the dose
+        at 10 g or less, tapering to 2× at 15 g and above.</dd>
+      <dt>ratio</dt>
+      <dd>Water per gram of coffee. Total water = dose × ratio, rounded to whole ml.</dd>
+      <dt>main pours</dt>
+      <dd>Pours after the bloom, 2–5. The water left after the bloom is split equally between
+        them; the bloom absorbs the rounding.</dd>
+      <dt>temp</dt>
+      <dd>Water temperature of the first main pour. Each later pour is 1 °C cooler; the last
+        drops 2 °C instead.</dd>
+      <dt>bloom temp</dt>
+      <dd>Water temperature of the bloom only, independent of temp.</dd>
+      <dt>bloom time</dt>
+      <dd>Wait after the bloom, before the first main pour.</dd>
+      <dt>pause</dt>
+      <dd>Wait after the first main pour. Each later wait is 4 s longer.</dd>
+      <dt>patterns</dt>
+      <dd>One pattern per pour, bloom first. Pours without one get spiral.</dd>
+      <dt>flow</dt>
+      <dd>Pour rate, the same for every pour.</dd>
+      <dt>grinder rpm</dt>
+      <dd>Grinder speed. Sent once, with the first pour; matters only when grinding.</dd>
+      <dt>grind</dt>
+      <dd>Grind size 1–80 for the whole dose, ground before the bloom. 0 = pre-ground, grinder
+        off.</dd>
+    </dl>
+    <p class="muted">No pour uses vibration or agitation.</p>
   </section>
   <p id="version" hidden></p>
 </div>
