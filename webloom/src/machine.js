@@ -21,11 +21,22 @@ export const START_BANNER =
 
 const MAX_LINES = 2000;
 
-/** Holds the BLE link across runs, so the device picker shows once per visit. */
+/**
+ * Holds the BLE link across runs, so the device picker shows once per visit. A remembered
+ * machine that has gone out of range is forgotten and the picker scans again.
+ */
 export class Machine {
-  constructor({ request = () => WebBluetoothTransport.request(), timeoutMs = 600_000 } = {}) {
+  /**
+   * @param {{request?: () => Promise<any>, timeoutMs?: number, reconnectMs?: number}} [opts]
+   *   reconnectMs: how long to try the remembered machine before scanning again. Kept
+   *   well under the browser's ~5 s user-gesture window, which the picker still needs.
+   */
+  constructor({
+    request = () => WebBluetoothTransport.request(), timeoutMs = 600_000, reconnectMs = 2500,
+  } = {}) {
     this._request = request;
     this.timeoutMs = timeoutMs;
+    this.reconnectMs = reconnectMs;
     this.transport = null;
     this.client = null;
   }
@@ -33,13 +44,24 @@ export class Machine {
   /** Must be first awaited in a click handler: it may show the browser's device picker. */
   async connect() {
     if (this.transport?.connected && this.client) return this.client;
-    if (this.transport && !this.transport.connected) {
-      await this.transport.connect();                       // same device, no picker
-    } else {
-      this.transport = await this._request();
+    if (this.transport && !(await this._reconnect())) {
+      this.transport = null;                        // gone: forget it and scan again
+      this.client = null;
     }
+    if (!this.transport) this.transport = await this._request();
     this.client = new XBloomClient(this.transport);   // each Run points its log at itself
     return this.client;
+  }
+
+  /** Try the remembered machine (no picker) for `reconnectMs`; true when it answered. */
+  async _reconnect() {
+    let timer;
+    const timeout = new Promise((resolve) => { timer = setTimeout(resolve, this.reconnectMs, false); });
+    const attempt = this.transport.connect().then(() => true, () => false);
+    const ok = await Promise.race([attempt, timeout]);
+    clearTimeout(timer);
+    if (!ok) this.transport.disconnect().catch(() => {});   // cancel a pending GATT connect
+    return ok;
   }
 
   get name() {
