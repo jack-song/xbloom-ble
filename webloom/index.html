@@ -635,14 +635,22 @@ function paramCard(row) {
   }
   input.id = 'p-' + row.key;
   label.htmlFor = input.id;
-  const commit = () => {
+  const numeric = !(row.choices && typeof row.choices[0] === 'string');
+  // An emptied number field is mid-edit, not 0: commit nothing while it is empty, and
+  // put the current value back only if the user leaves it empty.
+  const commit = (leaving) => {
     const raw = input.value;
-    params[row.key] = row.choices && typeof row.choices[0] === 'string' ? raw : Number(raw);
+    if (numeric && raw.trim() === '') {
+      if (leaving) { input.value = params[row.key]; input.dispatchEvent(new Event('input')); }
+      return;
+    }
+    params[row.key] = numeric ? Number(raw) : raw;
     refresh();
   };
-  input.addEventListener('change', commit);
-  input.addEventListener('input', () => {
-    clearTimeout(input._t); input._t = setTimeout(commit, 250);
+  input.addEventListener('change', () => { clearTimeout(input._t); commit(true); });
+  input.addEventListener('input', (e) => {
+    if (!e.isTrusted) return;
+    clearTimeout(input._t); input._t = setTimeout(() => commit(false), 250);
   });
   // The value cell. The input fills it, so clicking anywhere on the row's right side edits
   // the number. The unit is laid over the input, a `left` that tracks the length of the
