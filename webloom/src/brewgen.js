@@ -6,7 +6,7 @@
 // the Python generator, regenerate the vectors and port the change here.
 //
 // The shape of a generated brew is fixed: a bloom at its own temperature plus 2-5 main
-// pours, the water stepping down 1 C per pour and 2 C on the last, the wait after each
+// pours, the water stepping down 1 C per pour, the wait after each
 // main pour 4 s longer than the one before, equal main-pour volumes, no vibration.
 
 import { Recipe, RecipeError, pyInt, pyRound } from 'xbloom-ble';
@@ -139,7 +139,7 @@ class Param {
 export const PARAMS = [
   new Param('dose', 'dose', 'float', 10.0, '1-18 g', { unit: ' g', lo: 1, hi: 18, step: 0.5 }),
   new Param('ratio', 'ratio', 'float', 17.0, 'water:coffee', { lo: 10, hi: 22, step: 0.5 }),
-  new Param('temp', 'temp', 'int', TEMP_DEFAULT, 'first main pour; -1 C each after, -2 on the last',
+  new Param('temp', 'temp', 'int', TEMP_DEFAULT, 'first main pour; -1 C each after',
     { unit: ' C', lo: 60, hi: 99, step: 1 }),
   new Param('bloom_time', 'bloom time', 'int', 50, 'pause after the bloom',
     { unit: ' s', lo: 0, hi: 180, step: 5 }),
@@ -249,8 +249,7 @@ export function derivedName(p) {
 
 export function pourTemps(p) {
   const n = pyInt(p.pours);
-  const mains = Array.from({ length: n - 1 }, (_, j) => pyInt(p.temp) - j);
-  mains.push((mains.length ? mains[mains.length - 1] : pyInt(p.temp)) - 2);
+  const mains = Array.from({ length: n }, (_, j) => pyInt(p.temp) - j);
   return [pyInt(p.bloom_temp), ...mains];
 }
 
@@ -301,7 +300,7 @@ export function toYaml(p) {
     `# ${p.pours} main pours come out exactly equal at ${mainMl} ml and Σ = ${total} ml ` +
       '= dose x ratio).',
     `# Bloom at ${pyInt(p.bloom_temp)} C; main pours from ${pyInt(p.temp)} C, 1 C cooler each ` +
-      'pour and 2 C on the last. No vibration on any pour.',
+      'pour. No vibration on any pour.',
     `# Main pours wait ${pyInt(p.pause)} s after the first, then ${PAUSE_STEP_S} s longer ` +
       'after each one.',
     paramsLine(p),

@@ -8,7 +8,7 @@ It never prints, never prompts, and never imports a UI toolkit — the terminal 
 front-ends over what is here, so they cannot drift from each other.
 
 The shape of a generated brew is fixed: a bloom at its own temperature plus 2-5 main
-pours, the water stepping down 1 C per pour and 2 C on the last, the wait after each main
+pours, the water stepping down 1 C per pour, the wait after each main
 pour 4 s longer than the one before, equal main-pour volumes, no vibration on any pour.
 Each pour's pattern (spiral, ring or center) is chosen on its own; all spiral by default.
 
@@ -163,7 +163,7 @@ PARAMS: tuple[Param, ...] = (
     Param("dose", "--dose", "dose", float, 10.0, "1-18 g", " g", lo=1, hi=18, step=0.5),
     Param("ratio", "--ratio", "ratio", float, 17.0, "water:coffee", lo=10, hi=22, step=0.5),
     Param("temp", "--temp", "temp", int, TEMP_DEFAULT,
-          "first main pour; -1 C each after, -2 on the last", " C", lo=60, hi=99, step=1),
+          "first main pour; -1 C each after", " C", lo=60, hi=99, step=1),
     Param("bloom_time", "--bloom-time", "bloom time", int, 50, "pause after the bloom", " s",
           lo=0, hi=180, step=5),
     Param("bloom_temp", "--bloom-temp", "bloom temp", int, TEMP_DEFAULT, "water for the bloom",
@@ -293,15 +293,9 @@ def derived_name(p: BrewParams) -> str:
 
 def pour_temps(p: BrewParams) -> list[int]:
     """Water temperature per pour: the bloom at its own temperature, then the main pours
-    from ``temp`` stepping down 1 C each, with the last one 2 C below the one before it.
-
-    The last pour is the one that sits longest in a cooling bed, so it drops further;
-    with two main pours that is simply ``temp``, then ``temp - 2``.
+    from ``temp`` stepping down 1 C each: ``temp``, ``temp - 1``, ``temp - 2``…
     """
-    n = int(p.pours)
-    mains = [int(p.temp) - j for j in range(n - 1)]
-    mains.append(mains[-1] - 2)
-    return [int(p.bloom_temp), *mains]
+    return [int(p.bloom_temp), *(int(p.temp) - j for j in range(int(p.pours)))]
 
 
 def pour_pauses(p: BrewParams) -> list[int]:
@@ -351,7 +345,7 @@ def to_yaml(p: BrewParams) -> str:
         f"# {p.pours} main pours come out exactly equal at {main_ml} ml and Σ = {total} ml "
         f"= dose x ratio).",
         f"# Bloom at {int(p.bloom_temp)} C; main pours from {int(p.temp)} C, 1 C cooler each "
-        "pour and 2 C on the last. No vibration on any pour.",
+        "pour. No vibration on any pour.",
         f"# Main pours wait {int(p.pause)} s after the first, then {PAUSE_STEP_S} s longer "
         "after each one.",
         # The parameters, verbatim, so the file can be read back into the generator.

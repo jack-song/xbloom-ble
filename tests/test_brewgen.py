@@ -75,18 +75,17 @@ def test_plan_of_defaults_is_valid_and_specific():
     assert p.valid and p.error is None
     assert (p.bloom_ml, p.main_ml, p.total_ml) == (29, 47, 170)
     assert [x["ml"] for x in p.pours] == [29, 47, 47, 47]
-    # the bloom defaults to temp; the main pours step down 1 C, the last 2 C
-    assert [x["temp_c"] for x in p.pours] == [91, 91, 90, 88]
+    # the bloom defaults to temp; the main pours step down 1 C each
+    assert [x["temp_c"] for x in p.pours] == [91, 91, 90, 89]
     assert p.oversize_ml is None
 
 
 def test_temperatures_for_every_pour_count():
-    """Bloom at bloom_temp; main pours from temp, -1 each, and the last 2 C below the
-    one before it — so two main pours are simply temp and temp - 2."""
+    """Bloom at bloom_temp; main pours from temp, 1 C cooler each pour."""
     got = {n: [x["temp_c"] for x in brewgen.plan(BrewParams(pours=n)).pours]
            for n in (2, 3, 4, 5)}
-    assert got == {2: [91, 91, 89], 3: [91, 91, 90, 88],
-                   4: [91, 91, 90, 89, 87], 5: [91, 91, 90, 89, 88, 86]}
+    assert got == {2: [91, 91, 90], 3: [91, 91, 90, 89],
+                   4: [91, 91, 90, 89, 88], 5: [91, 91, 90, 89, 88, 87]}
 
 
 def test_pauses_grow_four_seconds_per_main_pour():
@@ -152,7 +151,6 @@ def _old_rule_recipe(name=None):
                                       patterns="spiral,center,spiral,spiral"))
     text = text.replace("temp_c: 80", "temp_c: 91").replace("temp_c: 91, pattern: center",
                                                           "temp_c: 90, pattern: center")
-    text = text.replace("temp_c: 88", "temp_c: 89")
     return "\n".join(ln for ln in text.splitlines()
                      if not ln.startswith(brewgen.COLOR_MARK)) \
         .replace(" bloom_temp=80", "") + "\n"
@@ -173,7 +171,7 @@ def test_migrating_an_old_rule_recipe_carries_it_forward(tmp_path):
     # the file's own bloom and first-main-pour temperatures are kept...
     assert (got.bloom_temp, got.temp) == (91, 90)
     # ...it now brews under the current rules, and keeps its colour
-    assert [p["temp_c"] for p in brewgen.build_pours(got)] == [91, 90, 89, 87]
+    assert [p["temp_c"] for p in brewgen.build_pours(got)] == [91, 90, 89, 88]
     assert brewgen.cached_color(path.read_text(encoding="utf-8")) == "#336699"
     assert brewgen.migrate_cached(path) is False        # already current
 
